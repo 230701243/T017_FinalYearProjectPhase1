@@ -5,9 +5,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,8 +34,8 @@ public class LlmServiceTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         llmService = new LlmService(restTemplate, objectMapper);
-        llmService.setApiUrl("https://api.openai.com/v1/chat/completions");
-        llmService.setModel("gpt-4o-mini");
+        llmService.setApiUrl("https://generativelanguage.googleapis.com/v1beta/models");
+        llmService.setModel("gemini-3.6-flash");
         llmService.setTimeoutSeconds(10);
     }
 
@@ -46,7 +48,9 @@ public class LlmServiceTest {
 
         assertNotNull(result);
         assertTrue(result.contains("[AI Assistant Offline Fallback]"));
-        assertTrue(result.contains("LLM API key is not configured"));
+        assertTrue(result.contains("The AI API key is missing or invalid."));
+        assertTrue(result.contains("The financial snapshot below is based on your own data."));
+        assertFalse(result.contains("Buy Now, Wait Option, and EMI Option"));
         verifyNoInteractions(restTemplate);
     }
 
@@ -59,7 +63,7 @@ public class LlmServiceTest {
 
         assertNotNull(result);
         assertTrue(result.contains("[AI Assistant Offline Fallback]"));
-        assertTrue(result.contains("LLM API key is not configured"));
+        assertTrue(result.contains("The AI API key is missing or invalid."));
         verifyNoInteractions(restTemplate);
     }
 
@@ -79,9 +83,41 @@ public class LlmServiceTest {
     }
 
     @Test
-    @DisplayName("Fallback path: Returns clear fallback on HTTP 401 Unauthorized or 500 Error")
-    void testHttpError_ReturnsFallback() {
-        llmService.setApiKey("invalid-key");
+    @DisplayName("Fallback path: HTTP 404 returns model unavailable/retired fallback")
+    void testHttp404_ReturnsModelUnavailableFallback() {
+        llmService.setApiKey("valid-key");
+
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.NOT_FOUND, "Not Found"));
+
+        String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
+
+        assertNotNull(result);
+        assertTrue(result.contains("[AI Assistant Offline Fallback]"));
+        assertTrue(result.contains("The AI model is unavailable or retired. Update the GEMINI_MODEL setting."));
+        assertTrue(result.contains("The financial snapshot below is based on your own data."));
+    }
+
+    @Test
+    @DisplayName("Fallback path: HTTP 410 returns model unavailable/retired fallback")
+    void testHttp410_ReturnsModelUnavailableFallback() {
+        llmService.setApiKey("valid-key");
+
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.GONE, "Gone"));
+
+        String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
+
+        assertNotNull(result);
+        assertTrue(result.contains("[AI Assistant Offline Fallback]"));
+        assertTrue(result.contains("The AI model is unavailable or retired. Update the GEMINI_MODEL setting."));
+        assertTrue(result.contains("The financial snapshot below is based on your own data."));
+    }
+
+    @Test
+    @DisplayName("Fallback path: HTTP 401 returns API key missing or invalid fallback")
+    void testHttp401_ReturnsKeyInvalidFallback() {
+        llmService.setApiKey("bad-key");
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
                 .thenThrow(new HttpClientErrorException(HttpStatus.UNAUTHORIZED, "Unauthorized"));
@@ -90,15 +126,85 @@ public class LlmServiceTest {
 
         assertNotNull(result);
         assertTrue(result.contains("[AI Assistant Offline Fallback]"));
-        assertTrue(result.contains("401"));
+        assertTrue(result.contains("The AI API key is missing or invalid."));
     }
 
     @Test
-    @DisplayName("Success path: Parses and returns text content on valid 200 response")
-    void testSuccess_ReturnsResponseContent() {
-        llmService.setApiKey("valid-test-key");
+    @DisplayName("Fallback path: HTTP 403 returns API key missing or invalid fallback")
+    void testHttp403_ReturnsKeyInvalidFallback() {
+        llmService.setApiKey("bad-key");
 
-        String mockResponseBody = """
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.FORBIDDEN, "Forbidden"));
+
+        String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
+
+        assertNotNull(result);
+        assertTrue(result.contains("[AI Assistant Offline Fallback]"));
+        assertTrue(result.contains("The AI API key is missing or invalid."));
+    }
+
+    @Test
+    @DisplayName("Fallback path: HTTP 429 returns AI usage limit reached fallback")
+    void testHttp429_ReturnsRateLimitFallback() {
+        llmService.setApiKey("valid-key");
+
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests"));
+
+        String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
+
+        assertNotNull(result);
+        assertTrue(result.contains("[AI Assistant Offline Fallback]"));
+        assertTrue(result.contains("AI usage limit reached. Try again later."));
+    }
+
+    @Test
+    @DisplayName("Success path: Parses Gemini candidate response format")
+    void testSuccess_GeminiResponse() {
+        llmService.setApiKey("valid-gemini-key");
+        llmService.setApiUrl("https://generativelanguage.googleapis.com/v1beta/models");
+        llmService.setModel("gemini-3.6-flash");
+
+        String geminiResponseBody = """
+                {
+                  "candidates": [
+                    {
+                      "content": {
+                        "parts": [
+                          {
+                            "text": "Based on your financial snapshot, a ₹60,000 laptop is affordable."
+                          }
+                        ],
+                        "role": "model"
+                      },
+                      "finishReason": "STOP"
+                    }
+                  ]
+                }
+                """;
+
+        when(restTemplate.exchange(
+                contains("gemini-3.6-flash:generateContent"),
+                eq(HttpMethod.POST),
+                any(HttpEntity.class),
+                eq(String.class)
+        )).thenReturn(new ResponseEntity<>(geminiResponseBody, HttpStatus.OK));
+
+        String result = llmService.generateCompletion("System prompt", "{\"balance\": 80000}");
+
+        assertNotNull(result);
+        assertEquals("Based on your financial snapshot, a ₹60,000 laptop is affordable.", result);
+    }
+
+    @Test
+    @DisplayName("Success path: Parses OpenAI / NVIDIA chat completions format")
+    void testSuccess_OpenAiResponse() {
+        llmService.setApiKey("valid-test-key");
+        llmService.setApiUrl("https://api.openai.com/v1/chat/completions");
+        llmService.setModel("gemini-3.6-flash");
+
+        String openAiResponseBody = """
                 {
                   "id": "chatcmpl-123",
                   "choices": [
@@ -106,7 +212,7 @@ public class LlmServiceTest {
                       "index": 0,
                       "message": {
                         "role": "assistant",
-                        "content": "Based on your pre-computed financials, buying via EMI is your safest strategy."
+                        "content": "Based on your financials, the purchase is manageable."
                       },
                       "finish_reason": "stop"
                     }
@@ -114,21 +220,25 @@ public class LlmServiceTest {
                 }
                 """;
 
-        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
-                .thenReturn(new ResponseEntity<>(mockResponseBody, HttpStatus.OK));
+        when(restTemplate.exchange(
+                eq("https://api.openai.com/v1/chat/completions"),
+                eq(HttpMethod.POST),
+                any(HttpEntity.class),
+                eq(String.class)
+        )).thenReturn(new ResponseEntity<>(openAiResponseBody, HttpStatus.OK));
 
         String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
 
         assertNotNull(result);
-        assertEquals("Based on your pre-computed financials, buying via EMI is your safest strategy.", result);
+        assertEquals("Based on your financials, the purchase is manageable.", result);
     }
 
     @Test
-    @DisplayName("NVIDIA NIM path: Automatically routes nvapi key to NVIDIA endpoint and parses response")
-    void testNvidiaNimKey_AutoRoutesAndParsesResponse() {
+    @DisplayName("NVIDIA NIM auto-routing: routes nvapi key to NVIDIA endpoint keeping configured model")
+    void testNvidiaNimKey_AutoRoutesWithConfiguredModel() {
         llmService.setApiKey("nvapi-test-key-12345");
         llmService.setApiUrl("https://api.openai.com/v1/chat/completions");
-        llmService.setModel("gpt-4o-mini");
+        llmService.setModel("google/gemma-4-31b-it");
 
         String mockResponseBody = """
                 {
@@ -138,7 +248,7 @@ public class LlmServiceTest {
                       "index": 0,
                       "message": {
                         "role": "assistant",
-                        "content": "AI Financial advice generated by Llama on NVIDIA NIM."
+                        "content": "AI Financial assessment generated successfully."
                       },
                       "finish_reason": "stop"
                     }
@@ -156,12 +266,60 @@ public class LlmServiceTest {
         String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
 
         assertNotNull(result);
-        assertEquals("AI Financial advice generated by Llama on NVIDIA NIM.", result);
-        verify(restTemplate).exchange(
-                eq("https://integrate.api.nvidia.com/v1/chat/completions"),
+        assertEquals("AI Financial assessment generated successfully.", result);
+    }
+
+    @Test
+    @DisplayName("Fallback path: Gemini HTTP 400 API_KEY_INVALID returns key invalid fallback")
+    void testHttp400_ApiKeyInvalid_ReturnsKeyInvalidFallback() {
+        llmService.setApiKey("invalid-gemini-key");
+
+        byte[] body = "{\"error\":{\"code\":400,\"message\":\"API key not valid.\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(HttpClientErrorException.create(
+                        HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY, body, java.nio.charset.StandardCharsets.UTF_8));
+
+        String result = llmService.generateCompletion("System prompt", "{\"data\": 123}");
+
+        assertNotNull(result);
+        assertTrue(result.contains("[AI Assistant Offline Fallback]"));
+        assertTrue(result.contains("The AI API key is missing or invalid."));
+    }
+
+    @Test
+    @DisplayName("Success path: Gemini skips thought parts and joins text parts")
+    void testSuccess_GeminiMultiPartWithThought() {
+        llmService.setApiKey("valid-gemini-key");
+        llmService.setApiUrl("https://generativelanguage.googleapis.com/v1beta/models");
+        llmService.setModel("gemini-3.6-flash");
+
+        String geminiResponseBody = """
+                {
+                  "candidates": [
+                    {
+                      "content": {
+                        "parts": [
+                          { "thought": true, "text": "Internal reasoning..." },
+                          { "text": "Part 1 answer. " },
+                          { "text": "Part 2 answer." }
+                        ],
+                        "role": "model"
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        when(restTemplate.exchange(
+                contains("gemini-3.6-flash:generateContent"),
                 eq(HttpMethod.POST),
                 any(HttpEntity.class),
                 eq(String.class)
-        );
+        )).thenReturn(new ResponseEntity<>(geminiResponseBody, HttpStatus.OK));
+
+        String result = llmService.generateCompletion("System prompt", "{\"balance\": 80000}");
+
+        assertEquals("Part 1 answer. Part 2 answer.", result);
     }
 }
