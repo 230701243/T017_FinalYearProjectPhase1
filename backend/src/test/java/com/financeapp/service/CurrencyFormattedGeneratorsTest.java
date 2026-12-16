@@ -2,7 +2,6 @@ package com.financeapp.service;
 
 import com.financeapp.dto.DecisionScenarioResult;
 import com.financeapp.dto.GoalResponse;
-import com.financeapp.dto.ThreeMonthCashFlowResponse;
 import com.financeapp.dto.WhatIfResponse;
 import com.financeapp.model.SavingsGoal;
 import org.junit.jupiter.api.DisplayName;

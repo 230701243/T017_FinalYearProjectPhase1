@@ -8,7 +8,6 @@ import com.financeapp.model.User;
 import com.financeapp.repository.IncomeRepository;
 import com.financeapp.repository.TransactionRepository;
 import com.financeapp.repository.UserRepository;
-import com.financeapp.service.CategoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,9 +44,6 @@ public class TransactionEditIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
-
-    @Autowired
-    private CategoryService categoryService;
 
     @Autowired
     private CurrencyDataInitializer currencyDataInitializer;

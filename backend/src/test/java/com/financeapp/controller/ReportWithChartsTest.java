@@ -10,7 +10,6 @@ import com.financeapp.repository.IncomeRepository;
 import com.financeapp.repository.SavingsGoalRepository;
 import com.financeapp.repository.TransactionRepository;
 import com.financeapp.repository.UserRepository;
-import com.financeapp.service.CurrencyConversionService;
 import com.financeapp.service.WhatIfSimulationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,9 +55,6 @@ public class ReportWithChartsTest {
 
     @Autowired
     private WhatIfSimulationService whatIfSimulationService;
-
-    @Autowired
-    private CurrencyConversionService currencyConversionService;
 
     private static final String TEST_USER = "chartReportTester";
 

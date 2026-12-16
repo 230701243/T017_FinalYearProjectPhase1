@@ -50,7 +50,6 @@ public class ReportChartService {
 
         var scriptInfo = translationService != null ? translationService.getScriptInfo(lang) : null;
         String fontCss = scriptInfo != null ? scriptInfo.fontCss() : "'Segoe UI', -apple-system, sans-serif";
-        String fontName = scriptInfo != null ? scriptInfo.fontName() : "Segoe UI";
 
         var currInfo = currencyConversionService.convertUsdForUser(BigDecimal.ONE, username);
         String symbol = currInfo.currencySymbol();

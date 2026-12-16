@@ -85,12 +85,15 @@ function AiAssistantView() {
         languageName: langName
       })
 
+      const recommendationText = res.data?.llmRecommendation || ''
+      const isFallbackError = typeof recommendationText === 'string' && recommendationText.startsWith('⚠️')
       const assistantMsg = {
         id: Date.now() + '-assistant',
         sender: 'assistant',
         title: t('assistant.guidanceHeader'),
-        text: res.data.llmRecommendation,
+        text: recommendationText,
         snapshot: res.data.financialSnapshot,
+        isError: isFallbackError,
         assembledAt: res.data.assembledAt || new Date().toISOString(),
         timestamp: new Date()
       }

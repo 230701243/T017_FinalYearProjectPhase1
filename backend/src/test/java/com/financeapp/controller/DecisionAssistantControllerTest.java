@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.financeapp.dto.DecisionAssistantRequest;
 import com.financeapp.dto.DecisionAssistantResponse;
-import com.financeapp.dto.DecisionScenarioResult;
-import com.financeapp.dto.RiskScoreResponse;
 import com.financeapp.service.DecisionAssistantService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +21,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -58,16 +55,6 @@ public class DecisionAssistantControllerTest {
                 BigDecimal.valueOf(1500), "New Laptop", "immediate"
         );
         DecisionAssistantRequest request = new DecisionAssistantRequest("Can I afford this laptop?", purchase);
-
-        DecisionScenarioResult buyNowMock = new DecisionScenarioResult(
-                true, BigDecimal.valueOf(3000), Collections.emptyList(), Map.of("currentSavings", 4500, "purchaseCost", 1500)
-        );
-        DecisionScenarioResult waitMock = new DecisionScenarioResult(
-                true, BigDecimal.valueOf(3000), Collections.emptyList(), Map.of("monthsToWait", 0)
-        );
-        DecisionScenarioResult emiMock = new DecisionScenarioResult(
-                true, BigDecimal.valueOf(4250), Collections.emptyList(), Map.of("emiAmount", 250)
-        );
 
         DecisionAssistantResponse mockResponse = new DecisionAssistantResponse(
                 "Can I afford this laptop?",

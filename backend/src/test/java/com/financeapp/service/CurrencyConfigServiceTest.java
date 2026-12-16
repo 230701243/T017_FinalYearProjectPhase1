@@ -3,7 +3,6 @@ package com.financeapp.service;
 import com.financeapp.config.CurrencyDataInitializer;
 import com.financeapp.dto.CurrencyConfigDto;
 import com.financeapp.dto.CurrencyUpdateRequest;
-import com.financeapp.model.CurrencyConfig;
 import com.financeapp.repository.CurrencyConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

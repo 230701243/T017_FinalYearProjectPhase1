@@ -1,7 +1,6 @@
 package com.financeapp;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.financeapp.dto.DecisionAssistantRequest;
 import com.financeapp.dto.DecisionAssistantResponse;
 import com.financeapp.model.Income;
@@ -10,7 +9,6 @@ import com.financeapp.model.User;
 import com.financeapp.repository.IncomeRepository;
 import com.financeapp.repository.TransactionRepository;
 import com.financeapp.repository.UserRepository;
-import com.financeapp.service.DecisionAssistantService;
 import com.financeapp.service.LlmService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +27,6 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;

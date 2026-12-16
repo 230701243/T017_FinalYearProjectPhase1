@@ -5,7 +5,6 @@ import com.financeapp.dto.RegisterRequest;
 import com.financeapp.dto.UpdateProfileRequest;
 import com.financeapp.dto.UserProfileDto;
 import com.financeapp.model.Transaction;
-import com.financeapp.model.User;
 import com.financeapp.repository.CurrencyConfigRepository;
 import com.financeapp.repository.TransactionRepository;
 import com.financeapp.repository.UserRepository;

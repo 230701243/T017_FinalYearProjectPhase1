@@ -6,15 +6,12 @@ import com.financeapp.dto.RiskScoreResponse;
 import com.financeapp.dto.ThreeMonthCashFlowResponse;
 import com.financeapp.model.Income;
 import com.financeapp.model.SavingsGoal;
-import com.financeapp.model.Subscription;
 import com.financeapp.model.Transaction;
 import com.financeapp.repository.IncomeRepository;
 import com.financeapp.repository.SavingsGoalRepository;
-import com.financeapp.repository.SubscriptionRepository;
 import com.financeapp.repository.TransactionRepository;
 import com.financeapp.repository.UserRepository;
 import com.financeapp.service.CurrencyConversionService;
-import com.financeapp.service.RecommendationService;
 import com.financeapp.service.ReportChartService;
 import com.financeapp.service.ReportTranslationService;
 import com.financeapp.service.WhatIfSimulationService;
@@ -51,9 +48,6 @@ public class ReportController {
     private IncomeRepository incomeRepository;
 
     @Autowired(required = false)
-    private SubscriptionRepository subscriptionRepository;
-
-    @Autowired(required = false)
     private SavingsGoalRepository savingsGoalRepository;
 
     @Autowired
@@ -73,9 +67,6 @@ public class ReportController {
 
     @Autowired(required = false)
     private WhatIfSimulationService whatIfSimulationService;
-
-    @Autowired(required = false)
-    private RecommendationService recommendationService;
 
     @GetMapping("/reports/monthly")
     public ResponseEntity<String> generateMonthlyReport(
@@ -100,7 +91,6 @@ public class ReportController {
 
         List<Transaction> expenses = transactionRepository.findByUsernameOrderByCreatedAtDesc(username);
         List<Income> incomes = incomeRepository.findByUsernameOrderByCreatedAtDesc(username);
-        List<Subscription> subs = subscriptionRepository != null ? subscriptionRepository.findByUsernameAndIsActiveTrue(username) : Collections.emptyList();
         List<SavingsGoal> goals = savingsGoalRepository != null ? savingsGoalRepository.findByUsernameOrderByCreatedAtDesc(username) : Collections.emptyList();
 
         // 1. Net Balance

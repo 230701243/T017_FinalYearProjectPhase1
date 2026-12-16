@@ -574,10 +574,6 @@ public class DashboardController {
         );
     }
 
-    private WhatIfResponse.DiffSummary buildDiffSummary(WhatIfResponse.ProjectionState base, WhatIfResponse.ProjectionState sim, BigDecimal amount, String label) {
-        return buildDiffSummary(base, sim, amount, label, "USD");
-    }
-
     private WhatIfResponse.DiffSummary buildDiffSummary(WhatIfResponse.ProjectionState base, WhatIfResponse.ProjectionState sim, BigDecimal amount, String label, String preferredCurrency) {
         BigDecimal balImpact = sim.startingBalance().subtract(base.startingBalance());
         BigDecimal month3Impact = sim.month3EndingBalance().subtract(base.month3EndingBalance());

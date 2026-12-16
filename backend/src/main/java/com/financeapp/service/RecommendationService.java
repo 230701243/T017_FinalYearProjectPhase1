@@ -6,7 +6,6 @@ import com.financeapp.dto.LocalizedMessage;
 import com.financeapp.dto.MoneyParam;
 import com.financeapp.dto.RiskScoreResponse;
 import com.financeapp.dto.ThreeMonthCashFlowResponse;
-import com.financeapp.model.FinancialScheme;
 import com.financeapp.model.Subscription;
 import com.financeapp.model.Transaction;
 import org.springframework.stereotype.Service;

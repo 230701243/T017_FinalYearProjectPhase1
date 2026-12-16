@@ -434,106 +434,6 @@ public class DecisionAssistantService {
     }
 
     /**
-     * Evaluates Buy Now, Wait Option, and EMI Option deterministically.
-     * All arithmetic is computed purely before packaging for the LLM.
-     */
-    private DecisionAssistantResponse.ScenarioEvaluations evaluatePrecomputedScenarios(
-            DecisionAssistantRequest.HypotheticalPurchase purchase,
-            DecisionAssistantResponse.FinancialSnapshot snapshot,
-            List<SavingsGoal> goals,
-            FinancialRecommendationResponse recommendations,
-            List<Transaction> expenses,
-            List<Income> incomes
-    ) {
-        return evaluatePrecomputedScenarios(purchase, snapshot, goals, recommendations, expenses, incomes, "USD");
-    }
-
-    private DecisionAssistantResponse.ScenarioEvaluations evaluatePrecomputedScenarios(
-            DecisionAssistantRequest.HypotheticalPurchase purchase,
-            DecisionAssistantResponse.FinancialSnapshot snapshot,
-            List<SavingsGoal> goals,
-            FinancialRecommendationResponse recommendations,
-            List<Transaction> expenses,
-            List<Income> incomes,
-            String preferredCurrency
-    ) {
-        BigDecimal currentSavings = snapshot.totalBalance();
-        BigDecimal purchaseCost = purchase.getAmount();
-
-        // Reserve floor: based on recommendations benchmark or 3x monthly outflow
-        BigDecimal reserveFloor = recommendations.reserveThreshold();
-        if (reserveFloor == null || reserveFloor.compareTo(BigDecimal.ZERO) <= 0) {
-            BigDecimal monthlyOutflow = snapshot.monthlyExpenses().add(snapshot.recurringBillsMonthly());
-            reserveFloor = monthlyOutflow.multiply(BigDecimal.valueOf(3)).setScale(2, RoundingMode.HALF_UP);
-        }
-
-        // Determine savings goal context
-        DecisionScenarioEvaluator.SavingsGoalContext goalContext = DecisionScenarioEvaluator.SavingsGoalContext.noGoal();
-        if (goals != null && !goals.isEmpty()) {
-            SavingsGoal primaryGoal = goals.get(0);
-            if (primaryGoal != null && primaryGoal.getTargetAmount() != null && primaryGoal.getTargetAmount().compareTo(BigDecimal.ZERO) > 0) {
-                goalContext = DecisionScenarioEvaluator.SavingsGoalContext.of(
-                        primaryGoal.getName(),
-                        primaryGoal.getTargetAmount(),
-                        primaryGoal.getCurrentAmount()
-                );
-            }
-        }
-
-        // Actual last 6 months net savings history (Income minus Expenses for each of the last 6 months)
-        List<BigDecimal> monthlyNetSavingsHistory = computeLast6MonthsActualNetSavings(expenses, incomes);
-        BigDecimal sumNetSavings = BigDecimal.ZERO;
-        for (BigDecimal val : monthlyNetSavingsHistory) {
-            if (val != null) {
-                sumNetSavings = sumNetSavings.add(val);
-            }
-        }
-        int count = monthlyNetSavingsHistory.isEmpty() ? 1 : monthlyNetSavingsHistory.size();
-        BigDecimal avgMonthlyNetSavings = sumNetSavings.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
-
-        // 1. Evaluate Buy Now
-        DecisionScenarioResult buyNowResult = DecisionScenarioEvaluator.evaluateBuyNow(
-                currentSavings, purchaseCost, reserveFloor, goalContext, avgMonthlyNetSavings, preferredCurrency
-        );
-
-        // 2. Evaluate Wait Option (Earliest Safe Month)
-        DecisionScenarioResult waitOptionResult = DecisionScenarioEvaluator.evaluateWaitOption(
-                currentSavings, purchaseCost, reserveFloor, monthlyNetSavingsHistory, goalContext, preferredCurrency
-        );
-
-        // 3. Evaluate Custom Timing Option (Manually Chosen Month)
-        int customMonths = parseTimingToMonths(purchase.getTiming());
-        DecisionScenarioResult customTimingResult = DecisionScenarioEvaluator.evaluateCustomTimingOption(
-                currentSavings, purchaseCost, reserveFloor, monthlyNetSavingsHistory, customMonths, goalContext, preferredCurrency
-        );
-
-        // 4. Evaluate EMI Option
-        int tenure = (purchase.getEmiTenureMonths() != null && purchase.getEmiTenureMonths() > 0) ? purchase.getEmiTenureMonths() : 6;
-        BigDecimal emiAmount = purchase.getEmiMonthlyAmount();
-
-        BigDecimal salary = snapshot.monthlyIncome();
-        BigDecimal fixedExpenses = snapshot.recurringBillsMonthly();
-
-        BigDecimal minSavingsGoal = BigDecimal.ZERO;
-        if (goalContext.hasGoal() && !goalContext.isAlreadyMet()) {
-            minSavingsGoal = goalContext.remainingAmount().divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
-        } else if (salary.compareTo(BigDecimal.ZERO) > 0) {
-            minSavingsGoal = salary.multiply(BigDecimal.valueOf(0.20)).setScale(2, RoundingMode.HALF_UP);
-        }
-
-        DecisionScenarioResult emiOptionResult = DecisionScenarioEvaluator.evaluateEmiOption(
-                purchaseCost, emiAmount, salary, fixedExpenses, minSavingsGoal, BigDecimal.valueOf(0.30), goalContext, tenure, preferredCurrency
-        );
-
-        return new DecisionAssistantResponse.ScenarioEvaluations(
-                buyNowResult,
-                waitOptionResult,
-                emiOptionResult,
-                customTimingResult
-        );
-    }
-
-    /**
      * Extracts actual historical net savings (income minus expenses) for each of the last 6 months.
      */
     public List<BigDecimal> computeLast6MonthsActualNetSavings(List<Transaction> expenses, List<Income> incomes) {
@@ -632,46 +532,6 @@ public class DecisionAssistantService {
         );
     }
 
-    private WhatIfResponse runWhatIfSimulation(
-            String username,
-            DecisionAssistantRequest.HypotheticalPurchase purchase,
-            List<Transaction> realExpenses,
-            List<Income> realIncomes,
-            List<Subscription> realSubs,
-            ThreeMonthCashFlowResponse baseCF,
-            RiskScoreResponse baseRisk
-    ) {
-        WhatIfResponse.ProjectionState baselineState = buildProjectionState(baseCF, baseRisk);
-
-        LocalDateTime simDate = parseTimingToDateTime(purchase.getTiming());
-
-        List<Transaction> simExpenses = new ArrayList<>(realExpenses);
-        Transaction simTx = new Transaction();
-        simTx.setAmount(purchase.getAmount());
-        simTx.setDescription("[SIMULATION] " + (purchase.getDescription() != null ? purchase.getDescription() : "Hypothetical Purchase"));
-        simTx.setCategory("Shopping & Tech");
-        simTx.setPaymentMethod("Credit");
-        simTx.setUsername(username);
-        simTx.setCreatedAt(simDate);
-        simExpenses.add(simTx);
-
-        ThreeMonthCashFlowResponse simCF = compute3MonthCashFlow(simExpenses, realIncomes, realSubs);
-        RiskScoreResponse simRisk = computeRiskScore(simExpenses, realIncomes, realSubs);
-        WhatIfResponse.ProjectionState simulatedState = buildProjectionState(simCF, simRisk);
-
-        String desc = purchase.getDescription() != null ? purchase.getDescription() : "Hypothetical Purchase";
-        WhatIfResponse.DiffSummary diffSummary = buildDiffSummary(baselineState, simulatedState, purchase.getAmount(), desc);
-
-        return new WhatIfResponse(
-                desc,
-                purchase.getAmount(),
-                simDate.toLocalDate().toString(),
-                baselineState,
-                simulatedState,
-                diffSummary
-        );
-    }
-
     public int parseTimingToMonths(String timing) {
         if (timing == null || timing.trim().isEmpty()) {
             return 0;
@@ -704,37 +564,6 @@ public class DecisionAssistantService {
         }
 
         return 0;
-    }
-
-    private LocalDateTime parseTimingToDateTime(String timing) {
-        if (timing == null || timing.trim().isEmpty()) {
-            return LocalDateTime.now();
-        }
-
-        String t = timing.trim().toLowerCase();
-        if (t.equals("now") || t.equals("immediate") || t.equals("today")) {
-            return LocalDateTime.now();
-        }
-
-        // Try YearMonth
-        try {
-            YearMonth ym = YearMonth.parse(timing.trim());
-            return ym.atDay(1).atStartOfDay();
-        } catch (Exception ignored) {}
-
-        // Try LocalDate
-        try {
-            return LocalDate.parse(timing.trim()).atStartOfDay();
-        } catch (Exception ignored) {}
-
-        Pattern pattern = Pattern.compile("(\\d+)\\s*month");
-        Matcher matcher = pattern.matcher(t);
-        if (matcher.find()) {
-            int months = Integer.parseInt(matcher.group(1));
-            return LocalDateTime.now().plusMonths(months);
-        }
-
-        return LocalDateTime.now();
     }
 
     public GoalResponse mapGoalToResponse(SavingsGoal goal, List<Income> incomes, List<Transaction> expenses) {
