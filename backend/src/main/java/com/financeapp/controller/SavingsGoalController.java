@@ -65,6 +65,7 @@ public class SavingsGoalController {
         goal.setTargetAmount(request.getTargetAmount());
         goal.setCurrentAmount(request.getCurrentAmount());
         goal.setTargetDate(request.getTargetDate());
+        goal.setPriority(request.getPriority());
         goal.setUsername(username);
 
         SavingsGoal saved = savingsGoalRepository.save(goal);
@@ -100,6 +101,12 @@ public class SavingsGoalController {
         goal.setName(request.getName());
         goal.setTargetAmount(request.getTargetAmount());
         goal.setCurrentAmount(request.getCurrentAmount());
+        if (request.getTargetDate() != null) {
+            goal.setTargetDate(request.getTargetDate());
+        }
+        if (request.getPriority() != null && !request.getPriority().isBlank()) {
+            goal.setPriority(request.getPriority());
+        }
 
         SavingsGoal updated = savingsGoalRepository.save(goal);
         return ResponseEntity.ok(mapToResponse(updated, username));
@@ -197,7 +204,8 @@ public class SavingsGoalController {
                 estCompletionDate,
                 goal.getTargetDate(),
                 goal.getCreatedAt(),
-                estCompletionMsg
+                estCompletionMsg,
+                goal.getPriority()
         );
     }
 }

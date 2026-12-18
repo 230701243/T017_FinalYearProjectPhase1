@@ -20,6 +20,8 @@ public class GoalRequest {
 
     private java.time.LocalDate targetDate;
 
+    private String priority = "MEDIUM";
+
     public GoalRequest() {}
 
     public String getName() {
@@ -52,5 +54,13 @@ public class GoalRequest {
 
     public void setTargetDate(java.time.LocalDate targetDate) {
         this.targetDate = targetDate;
+    }
+
+    public String getPriority() {
+        return priority;
+    }
+
+    public void setPriority(String priority) {
+        this.priority = priority;
     }
 }

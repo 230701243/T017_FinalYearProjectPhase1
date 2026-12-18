@@ -17,8 +17,17 @@ function SubscriptionsModal({ isOpen, onClose, onSubscriptionsUpdated }) {
   const [amount,        setAmount]        = useState('')
   const [category,      setCategory]      = useState('Utilities & Bills')
   const [dueDay,        setDueDay]        = useState('1')
+  const [billingCycle,  setBillingCycle]  = useState('MONTHLY')
   const [errorMsg,      setErrorMsg]      = useState('')
   const [submitting,    setSubmitting]    = useState(false)
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
 
   const fetchSubscriptions = () => {
     setLoading(true)
@@ -52,8 +61,8 @@ function SubscriptionsModal({ isOpen, onClose, onSubscriptionsUpdated }) {
         amount: toUsd(parseFloat(amount), currency),
         category,
         dueDay: parseInt(dueDay, 10),
-        billingCycle: 'MONTHLY',
-        isActive: true
+        billingCycle,
+        active: true
       })
 
       setName('')
@@ -150,26 +159,43 @@ function SubscriptionsModal({ isOpen, onClose, onSubscriptionsUpdated }) {
                 style={{ height: '36px', fontSize: '13px' }}
               >
                 <option value="Utilities & Bills">{getCategoryDisplayName('Utilities & Bills', t)}</option>
+                <option value="Subscriptions">{getCategoryDisplayName('Subscriptions', t)}</option>
                 <option value="Shopping & Tech">{getCategoryDisplayName('Shopping & Tech', t)}</option>
                 <option value="Food & Dining">{getCategoryDisplayName('Food & Dining', t)}</option>
                 <option value="Entertainment">{getCategoryDisplayName('Entertainment', t)}</option>
                 <option value="Transportation">{getCategoryDisplayName('Transportation', t)}</option>
-                <option value="Other">{getCategoryDisplayName('Other', t)}</option>
+                <option value="Healthcare">{getCategoryDisplayName('Healthcare', t)}</option>
+                <option value="Insurance">{getCategoryDisplayName('Insurance', t)}</option>
+                <option value="Investments">{getCategoryDisplayName('Investments', t)}</option>
+                <option value="Uncategorized">{getCategoryDisplayName('Uncategorized', t)}</option>
               </select>
             </div>
 
             <div>
-              <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{t('subscriptions.dueDayLabel')}</label>
-              <input
-                type="number"
-                min="1"
-                max="31"
-                className="input-field"
-                value={dueDay}
-                onChange={e => setDueDay(e.target.value)}
-                style={{ height: '36px', fontSize: '13px' }}
-                required
-              />
+              <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Billing Cycle &amp; Due Day</label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <select
+                  className="input-field"
+                  value={billingCycle}
+                  onChange={e => setBillingCycle(e.target.value)}
+                  style={{ height: '36px', fontSize: '12px', flex: 1 }}
+                >
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="WEEKLY">Weekly</option>
+                  <option value="QUARTERLY">Quarterly</option>
+                  <option value="ANNUAL">Annual</option>
+                </select>
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  className="input-field"
+                  value={dueDay}
+                  onChange={e => setDueDay(e.target.value)}
+                  style={{ height: '36px', fontSize: '13px', width: '72px' }}
+                  required
+                />
+              </div>
             </div>
           </div>
 

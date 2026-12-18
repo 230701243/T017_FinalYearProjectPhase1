@@ -21,8 +21,8 @@ api.interceptors.response.use(
     const status = err.response?.status
     const isAuthEndpoint = err.config?.url?.includes('/auth/')
 
-    // If a protected request fails with 401/403, redirect to login
-    if ((status === 401 || status === 403) && !isAuthEndpoint) {
+    // Clear session & redirect only on 401 Unauthorized (never log out on 403 Forbidden)
+    if (status === 401 && !isAuthEndpoint) {
       localStorage.removeItem('finance_token')
       localStorage.removeItem('finance_user')
       if (window.location.pathname !== '/login') {

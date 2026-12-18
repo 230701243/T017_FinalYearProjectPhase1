@@ -13,11 +13,13 @@ function AiAssistantView() {
   const messagesEndRef = useRef(null)
   const inputRef = useRef(null)
 
-  const QUICK_QUESTIONS = [
+    const QUICK_QUESTIONS = [
+    { label: 'Spending Breakdown', question: 'Where is my money going and which category has the highest expenditure?' },
+    { label: 'Next Month Forecast', question: 'How much can I save next month and why did my expenses increase?' },
+    { label: 'Financial Risks', question: 'What are my biggest financial risks and unusual activities?' },
+    { label: 'What-If Cut 20%', question: 'What will happen if I reduce shopping expenses by 20%?' },
     { label: t('assistant.promptLaptop'), question: t('assistant.questionLaptop') },
-    { label: t('assistant.promptVacation'), question: t('assistant.questionVacation') },
-    { label: t('assistant.promptHealth'), question: t('assistant.questionHealth') },
-    { label: t('assistant.promptGoals'), question: t('assistant.questionGoals') }
+    { label: t('assistant.promptGoals'), question: t('assistant.questionGoals') },
   ]
 
   const createInitialMessage = () => ({
@@ -79,22 +81,36 @@ function AiAssistantView() {
     const langName = LANGUAGE_MAP[langCode]?.name || 'English'
 
     try {
-      const res = await api.post('/decision-assistant', {
+      const res = await api.post('/intelligence/assistant/ask', {
         question: currentQ,
         languageCode: langCode,
         languageName: langName
       })
 
-      const recommendationText = res.data?.llmRecommendation || ''
-      const isFallbackError = typeof recommendationText === 'string' && recommendationText.startsWith('⚠️')
+      const answerText = res.data?.answer || ''
+      const toolsInvoked = res.data?.tools_invoked || []
+      const verifiedResults = res.data?.verified_tool_results || null
+      const geminiActive = Boolean(res.data?.gemini_active)
+      const snap = verifiedResults ? {
+        totalBalance: verifiedResults.savings_summary?.net_balance,
+        monthlyIncome: verifiedResults.monthly_income?.estimated_monthly_income,
+        monthlyExpenses: verifiedResults.monthly_expenses?.current_month_expenses,
+        savingsRatio: verifiedResults.savings_summary?.monthly_savings_rate_pct,
+        alreadyConverted: true
+      } : null
+
       const assistantMsg = {
         id: Date.now() + '-assistant',
         sender: 'assistant',
-        title: t('assistant.guidanceHeader'),
-        text: recommendationText,
-        snapshot: res.data.financialSnapshot,
-        isError: isFallbackError,
-        assembledAt: res.data.assembledAt || new Date().toISOString(),
+        title: geminiActive
+          ? 'Gemini Financial Intelligence (Verified Tools)'
+          : 'Verified Backend Intelligence Summary',
+        text: answerText,
+        toolsInvoked,
+        privacyNote: res.data?.privacy_note,
+        snapshot: snap,
+        isError: false,
+        assembledAt: new Date().toISOString(),
         timestamp: new Date()
       }
       setMessages(prev => [...prev, assistantMsg])
@@ -233,6 +249,18 @@ function AiAssistantView() {
                       {msg.text}
                     </div>
 
+                    {/* Verified Backend Tools Invoked */}
+                    {msg.toolsInvoked?.length > 0 && (
+                      <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Verified Tools:</span>
+                        {msg.toolsInvoked.map(tool => (
+                          <span key={tool} className="chip chip-info" style={{ fontSize: '10.5px', padding: '2px 7px' }}>
+                            {tool}()
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     {/* Raw Financial Numbers Snapshot Alongside Response */}
                     {msg.snapshot && (
                       <div
@@ -250,13 +278,19 @@ function AiAssistantView() {
                         }}
                       >
                         <span style={{ color: 'var(--text-secondary)' }}>
-                          {t('assistant.balance')} <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(msg.snapshot.totalBalance)}</strong>
+                          {t('assistant.balance')} <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                            {msg.snapshot.alreadyConverted ? `${currency} ${Number(msg.snapshot.totalBalance ?? 0).toLocaleString()}` : formatCurrency(msg.snapshot.totalBalance)}
+                          </strong>
                         </span>
                         <span style={{ color: 'var(--text-secondary)' }}>
-                          {t('assistant.income')} <strong style={{ color: 'var(--color-positive)', fontVariantNumeric: 'tabular-nums' }}>+{formatCurrency(msg.snapshot.monthlyIncome)}</strong>
+                          {t('assistant.income')} <strong style={{ color: 'var(--color-positive)', fontVariantNumeric: 'tabular-nums' }}>
+                            +{msg.snapshot.alreadyConverted ? `${currency} ${Number(msg.snapshot.monthlyIncome ?? 0).toLocaleString()}` : formatCurrency(msg.snapshot.monthlyIncome)}
+                          </strong>
                         </span>
                         <span style={{ color: 'var(--text-secondary)' }}>
-                          {t('assistant.outflow')} <strong style={{ color: 'var(--color-negative)', fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(msg.snapshot.monthlyExpenses)}</strong>
+                          {t('assistant.outflow')} <strong style={{ color: 'var(--color-negative)', fontVariantNumeric: 'tabular-nums' }}>
+                            -{msg.snapshot.alreadyConverted ? `${currency} ${Number(msg.snapshot.monthlyExpenses ?? 0).toLocaleString()}` : formatCurrency(msg.snapshot.monthlyExpenses)}
+                          </strong>
                         </span>
                         <span style={{ color: 'var(--text-secondary)' }}>
                           {t('assistant.savingsRatio')} <strong style={{ color: 'var(--accent-light)', fontVariantNumeric: 'tabular-nums' }}>{msg.snapshot.savingsRatio}%</strong>

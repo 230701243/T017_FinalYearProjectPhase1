@@ -20,6 +20,10 @@ public class IncomeRequest {
     @Pattern(regexp = "Salary|Freelance|Investment|Other", message = "Source must be Salary, Freelance, Investment, or Other")
     private String source;
 
+    private String category;
+    private String merchantName;
+    private String transactionDate;
+
     public IncomeRequest() {}
 
     public IncomeRequest(BigDecimal amount, String description, String source) {
@@ -50,5 +54,29 @@ public class IncomeRequest {
 
     public void setSource(String source) {
         this.source = source;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
+    public String getMerchantName() {
+        return merchantName;
+    }
+
+    public void setMerchantName(String merchantName) {
+        this.merchantName = merchantName;
+    }
+
+    public String getTransactionDate() {
+        return transactionDate;
+    }
+
+    public void setTransactionDate(String transactionDate) {
+        this.transactionDate = transactionDate;
     }
 }

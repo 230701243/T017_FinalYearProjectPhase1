@@ -17,8 +17,17 @@ function SavingsGoalModal({ isOpen, onClose, onGoalsUpdated }) {
   const [targetAmount, setTargetAmount] = useState('')
   const [currentAmount,setCurrentAmount]= useState('0.00')
   const [targetDate,   setTargetDate]   = useState('')
+  const [priority,     setPriority]     = useState('MEDIUM')
   const [errorMsg,     setErrorMsg]     = useState('')
   const [submitting,   setSubmitting]   = useState(false)
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
 
   const fetchGoals = () => {
     setLoading(true)
@@ -49,13 +58,15 @@ function SavingsGoalModal({ isOpen, onClose, onGoalsUpdated }) {
         name: name.trim(),
         targetAmount: toUsd(parseFloat(targetAmount), currency),
         currentAmount: toUsd(parseFloat(currentAmount || 0), currency),
-        targetDate: targetDate || null
+        targetDate: targetDate || null,
+        priority
       })
 
       setName('')
       setTargetAmount('')
       setCurrentAmount('0.00')
       setTargetDate('')
+      setPriority('MEDIUM')
       fetchGoals()
       if (onGoalsUpdated) onGoalsUpdated()
     } catch (err) {
@@ -86,7 +97,9 @@ function SavingsGoalModal({ isOpen, onClose, onGoalsUpdated }) {
       await api.put(`/goals/${goal.id}`, {
         name: goal.name,
         targetAmount: goal.targetAmount,
-        currentAmount: newCurrent
+        currentAmount: newCurrent,
+        targetDate: goal.targetDate || null,
+        priority: goal.priority || 'MEDIUM'
       })
       fetchGoals()
       if (onGoalsUpdated) onGoalsUpdated()

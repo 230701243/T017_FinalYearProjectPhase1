@@ -1,0 +1,653 @@
+{
+  "generated_at_utc": "2026-12-18T13:28:42.818710+00:00",
+  "categorization": {
+    "task_type": "CATEGORIZATION",
+    "transaction_type": "EXPENSE",
+    "dataset_type": "SYNTHETIC_BENCHMARK",
+    "total_samples": 54,
+    "train_samples": 38,
+    "test_samples": 16,
+    "labels": [
+      "Entertainment",
+      "Food & Dining",
+      "Healthcare",
+      "Insurance",
+      "Investments",
+      "Shopping & Tech",
+      "Subscriptions",
+      "Transportation",
+      "Utilities & Bills"
+    ],
+    "best_model": "LogisticRegression",
+    "models": [
+      {
+        "model_name": "LogisticRegression",
+        "accuracy": 0.5,
+        "precision_macro": 0.4815,
+        "recall_macro": 0.5,
+        "macro_f1": 0.4741,
+        "confusion_matrix": [
+          [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "model_name": "NaiveBayes",
+        "accuracy": 0.4375,
+        "precision_macro": 0.3862,
+        "recall_macro": 0.4444,
+        "macro_f1": 0.3537,
+        "confusion_matrix": [
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0
+          ]
+        ]
+      },
+      {
+        "model_name": "RandomForest",
+        "accuracy": 0.4375,
+        "precision_macro": 0.3889,
+        "recall_macro": 0.4444,
+        "macro_f1": 0.3481,
+        "confusion_matrix": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "model_name": "SVM",
+        "accuracy": 0.375,
+        "precision_macro": 0.3889,
+        "recall_macro": 0.3333,
+        "macro_f1": 0.337,
+        "confusion_matrix": [
+          [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      }
+    ]
+  },
+  "categorization_ablation": {
+    "task_type": "ABLATION_STUDY_CATEGORIZATION",
+    "dataset_type": "SYNTHETIC_BENCHMARK",
+    "total_samples": 54,
+    "results": [
+      {
+        "configuration": "FullPipeline (Word + Char + Numeric + Merchant)",
+        "accuracy": 0.5,
+        "macro_f1": 0.4741
+      },
+      {
+        "configuration": "TextOnly (Word + Char, No Numeric)",
+        "accuracy": 0.4375,
+        "macro_f1": 0.3704
+      },
+      {
+        "configuration": "WordUnigramOnly (Baseline Text)",
+        "accuracy": 0.4375,
+        "macro_f1": 0.3704
+      }
+    ]
+  },
+  "forecasting": {
+    "task_type": "FORECASTING",
+    "dataset_type": "SYNTHETIC_BENCHMARK",
+    "total_months": 24,
+    "best_model": "LinearRegression",
+    "train_months": 18,
+    "test_months": 6,
+    "models": [
+      {
+        "model_name": "LinearRegression",
+        "mae": 27.28,
+        "rmse": 32.69,
+        "mape": 2.8
+      },
+      {
+        "model_name": "RandomForest",
+        "mae": 44.3,
+        "rmse": 51.8,
+        "mape": 4.41
+      },
+      {
+        "model_name": "GradientBoosting",
+        "mae": 50.52,
+        "rmse": 54.26,
+        "mape": 5.08
+      },
+      {
+        "model_name": "HistoricalAverage",
+        "mae": 77.63,
+        "rmse": 90.69,
+        "mape": 7.61
+      }
+    ],
+    "actual_vs_predicted": [
+      {
+        "month": "2026-07",
+        "actual": 987.0,
+        "predicted": 990.29,
+        "baseline_predicted": 916.13
+      },
+      {
+        "month": "2026-08",
+        "actual": 944.5,
+        "predicted": 986.73,
+        "baseline_predicted": 916.13
+      },
+      {
+        "month": "2026-09",
+        "actual": 939.04,
+        "predicted": 993.88,
+        "baseline_predicted": 916.13
+      },
+      {
+        "month": "2026-10",
+        "actual": 1057.5,
+        "predicted": 1024.41,
+        "baseline_predicted": 916.13
+      },
+      {
+        "month": "2026-11",
+        "actual": 1053.04,
+        "predicted": 1043.21,
+        "baseline_predicted": 916.13
+      },
+      {
+        "month": "2026-12",
+        "actual": 981.5,
+        "predicted": 1001.91,
+        "baseline_predicted": 916.13
+      }
+    ]
+  },
+  "anomaly_detection": {
+    "task_type": "ANOMALY_DETECTION",
+    "dataset_type": "SYNTHETIC_BENCHMARK",
+    "total_samples": 100,
+    "anomaly_count": 10,
+    "best_model": "RobustZScore",
+    "models": [
+      {
+        "model_name": "RobustZScore",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "false_positive_rate": 0.0
+      },
+      {
+        "model_name": "HybridIsolationForestAndMAD",
+        "precision": 0.8889,
+        "recall": 0.8,
+        "f1_score": 0.8421,
+        "false_positive_rate": 0.0111
+      },
+      {
+        "model_name": "IsolationForest",
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1_score": 0.8,
+        "false_positive_rate": 0.0222
+      }
+    ]
+  },
+  "behaviour_clustering": {
+    "task_type": "BEHAVIOUR_CLUSTERING",
+    "dataset_type": "SYNTHETIC_BENCHMARK",
+    "total_profiles": 90,
+    "best_k": 4,
+    "best_silhouette_score": 0.5785,
+    "k_sweep": [
+      {
+        "k": 2,
+        "silhouette_score": 0.3938,
+        "inertia": 277.2
+      },
+      {
+        "k": 3,
+        "silhouette_score": 0.5431,
+        "inertia": 127.65
+      },
+      {
+        "k": 4,
+        "silhouette_score": 0.5785,
+        "inertia": 77.87
+      },
+      {
+        "k": 5,
+        "silhouette_score": 0.4528,
+        "inertia": 66.46
+      },
+      {
+        "k": 6,
+        "silhouette_score": 0.4014,
+        "inertia": 61.22
+      }
+    ]
+  },
+  "shap_verification": {
+    "model_type": "LogisticRegression",
+    "shap_explainer": "shap.LinearExplainer",
+    "predicted_category": "Food & Dining",
+    "confidence": 0.3926,
+    "top_local_contributions": [
+      {
+        "feature": "word:swiggy",
+        "shap_value": 0.2742,
+        "direction": "POSITIVE",
+        "feature_value": 0.5978
+      },
+      {
+        "feature": "day_of_month",
+        "shap_value": -0.246,
+        "direction": "NEGATIVE",
+        "feature_value": 0.6538
+      },
+      {
+        "feature": "word:swiggy swiggy",
+        "shap_value": 0.1785,
+        "direction": "POSITIVE",
+        "feature_value": 0.4823
+      },
+      {
+        "feature": "log_amount",
+        "shap_value": 0.1167,
+        "direction": "POSITIVE",
+        "feature_value": 0.2909
+      },
+      {
+        "feature": "is_weekend",
+        "shap_value": 0.0806,
+        "direction": "POSITIVE",
+        "feature_value": 0.0
+      }
+    ]
+  }
+}

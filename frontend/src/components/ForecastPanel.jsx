@@ -9,6 +9,10 @@ function ForecastPanel({ forecastData, loading, onOpenSubscriptions }) {
   const { user } = useAuth()
   const currency = user?.preferredCurrency || 'USD'
 
+  const disclaimerText = forecastData?.disclaimerMessage
+    ? renderLocalizedMessage(forecastData.disclaimerMessage, t, i18n.language, forecastData.disclaimer)
+    : forecastData?.disclaimer
+
   if (loading) {
     return (
       <div className="chart-card skeleton-card">
@@ -82,10 +86,6 @@ function ForecastPanel({ forecastData, loading, onOpenSubscriptions }) {
     projectedNetCashFlow = 0,
     categoryForecasts = []
   } = forecastData
-
-  const disclaimerText = forecastData?.disclaimerMessage
-    ? renderLocalizedMessage(forecastData.disclaimerMessage, t, i18n.language, forecastData.disclaimer)
-    : forecastData?.disclaimer
 
   const isNetPositive = Number(projectedNetCashFlow) >= 0
 

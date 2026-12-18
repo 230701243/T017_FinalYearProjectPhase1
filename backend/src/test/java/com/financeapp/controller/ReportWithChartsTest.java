@@ -141,7 +141,7 @@ public class ReportWithChartsTest {
         // Download Report
         MvcResult reportResult = mockMvc.perform(get("/api/reports/monthly"))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"FinanceApp_Monthly_Report.html\""))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"FinanceApp_Monthly_Report_en.html\""))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andReturn();
 

@@ -232,7 +232,8 @@ public class DashboardController {
         BigDecimal recurringCommitmentsTotal = BigDecimal.ZERO;
         if (subscriptionRepository != null) {
             List<Subscription> activeSubs = subscriptionRepository.findByUsernameAndIsActiveTrue(username);
-            recurringCommitmentsTotal = activeSubs.stream().map(Subscription::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            recurringCommitmentsTotal = com.financeapp.service.FinancialIntelligenceService.sumNormalizedMonthlySubscriptions(activeSubs)
+                    .setScale(2, RoundingMode.HALF_UP);
         }
 
         List<YearMonth> last6Months = new ArrayList<>();
@@ -361,8 +362,8 @@ public class DashboardController {
         simTx.setCreatedAt(LocalDateTime.now());
         simExpenses.add(simTx);
 
-        ThreeMonthCashFlowResponse simCF = compute3MonthCashFlowInternal(simExpenses, realIncomes, realSubs);
-        RiskScoreResponse simRisk = computeRiskScoreInternal(simExpenses, realIncomes, realSubs);
+        ThreeMonthCashFlowResponse simCF = compute3MonthCashFlowWithScheduled(realExpenses, realIncomes, realSubs, request.getAmount(), Map.of());
+        RiskScoreResponse simRisk = computeRiskScoreWithRunway(simExpenses, realIncomes, realSubs, simCF);
         WhatIfResponse.ProjectionState simulatedState = buildProjectionState(simCF, simRisk);
 
         String preferredCurrency = getPreferredCurrency(username);
@@ -398,6 +399,7 @@ public class DashboardController {
                 ? request.getEmiMonthlyAmount()
                 : amount.divide(BigDecimal.valueOf(tenure), 2, RoundingMode.HALF_UP);
 
+        // Scenario A: Buy Now (one-off reduction to startingBalance; does not distort recurring OLS slope)
         List<Transaction> buyNowExp = new ArrayList<>(realExpenses);
         Transaction txNow = new Transaction();
         txNow.setAmount(amount);
@@ -409,59 +411,35 @@ public class DashboardController {
         buyNowExp.add(txNow);
 
         WhatIfResponse.ProjectionState buyNowState = buildProjectionState(
-                compute3MonthCashFlowInternal(buyNowExp, realIncomes, realSubs),
+                compute3MonthCashFlowWithScheduled(realExpenses, realIncomes, realSubs, amount, Map.of()),
                 computeRiskScoreInternal(buyNowExp, realIncomes, realSubs)
         );
         WhatIfResponse.DiffSummary buyNowDiff = buildDiffSummary(baselineState, buyNowState, amount, "Buy Now", preferredCurrency);
 
-        List<Transaction> buyLaterExp = new ArrayList<>(realExpenses);
-        Transaction txLater = new Transaction();
-        txLater.setAmount(amount);
-        txLater.setDescription("[SIM-BUY-LATER] " + request.getDescription());
-        txLater.setCategory("Shopping & Tech");
-        txLater.setPaymentMethod("Credit");
-        txLater.setUsername(username);
-        txLater.setCreatedAt(LocalDateTime.now().plusMonths(delayMonths));
-        buyLaterExp.add(txLater);
-
-        WhatIfResponse.ProjectionState buyLaterState = buildProjectionState(
-                compute3MonthCashFlowInternal(buyLaterExp, realIncomes, realSubs),
-                computeRiskScoreInternal(buyLaterExp, realIncomes, realSubs)
-        );
+        // Scenario B: Buy in N Months (applied in future month delayMonths, not Day-0 startingBalance)
+        Map<Integer, BigDecimal> buyLaterSchedule = new HashMap<>();
+        if (delayMonths <= 3) {
+            buyLaterSchedule.put(delayMonths, amount);
+        }
+        ThreeMonthCashFlowResponse buyLaterCF = compute3MonthCashFlowWithScheduled(realExpenses, realIncomes, realSubs, BigDecimal.ZERO, buyLaterSchedule);
+        RiskScoreResponse buyLaterRisk = computeRiskScoreWithRunway(realExpenses, realIncomes, realSubs, buyLaterCF);
+        WhatIfResponse.ProjectionState buyLaterState = buildProjectionState(buyLaterCF, buyLaterRisk);
         WhatIfResponse.DiffSummary buyLaterDiff = buildDiffSummary(baselineState, buyLaterState, amount, "Buy in " + delayMonths + " Months", preferredCurrency);
 
-        List<Transaction> buyEMIExp = new ArrayList<>(realExpenses);
+        // Scenario C: Buy via EMI (applied across months 1..min(tenure, 3))
+        Map<Integer, BigDecimal> emiSchedule = new HashMap<>();
         for (int m = 1; m <= Math.min(tenure, 3); m++) {
-            Transaction txEMI = new Transaction();
-            txEMI.setAmount(emiMonthly);
-            txEMI.setDescription("[SIM-EMI-" + m + "] " + request.getDescription());
-            txEMI.setCategory("Shopping & Tech");
-            txEMI.setPaymentMethod("Credit");
-            txEMI.setUsername(username);
-            txEMI.setCreatedAt(LocalDateTime.now().plusMonths(m));
-            buyEMIExp.add(txEMI);
+            emiSchedule.put(m, emiMonthly);
         }
-
-        WhatIfResponse.ProjectionState buyEMIState = buildProjectionState(
-                compute3MonthCashFlowInternal(buyEMIExp, realIncomes, realSubs),
-                computeRiskScoreInternal(buyEMIExp, realIncomes, realSubs)
-        );
+        ThreeMonthCashFlowResponse buyEMICF = compute3MonthCashFlowWithScheduled(realExpenses, realIncomes, realSubs, BigDecimal.ZERO, emiSchedule);
+        List<Subscription> emiSubs = new ArrayList<>(realSubs);
+        Subscription virtualEmiSub = new Subscription("Simulated EMI", emiMonthly, "Utilities & Bills", 1, username);
+        virtualEmiSub.setBillingCycle("MONTHLY");
+        virtualEmiSub.setActive(true);
+        emiSubs.add(virtualEmiSub);
+        RiskScoreResponse buyEMIRisk = computeRiskScoreWithRunway(realExpenses, realIncomes, emiSubs, buyEMICF);
+        WhatIfResponse.ProjectionState buyEMIState = buildProjectionState(buyEMICF, buyEMIRisk);
         WhatIfResponse.DiffSummary buyEMIDiff = buildDiffSummary(baselineState, buyEMIState, amount, "Buy via EMI (" + tenure + " mos)", preferredCurrency);
-
-        String recText = String.format(
-                "💡 Recommendation: Buy via EMI (%s/mo) yields the highest 3-month ending balance (%s vs %s Buy Now) while maintaining risk level at %s.",
-                formatAmount(emiMonthly, preferredCurrency),
-                formatAmount(buyEMIState.month3EndingBalance(), preferredCurrency),
-                formatAmount(buyNowState.month3EndingBalance(), preferredCurrency),
-                buyEMIState.riskLevel()
-        );
-
-        LocalizedMessage recMsg = new LocalizedMessage("sim.rec.emi", Map.of(
-                "emi", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(emiMonthly, preferredCurrency) : CurrencyConversionService.toMoney(emiMonthly, preferredCurrency),
-                "emiEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyEMIState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyEMIState.month3EndingBalance(), preferredCurrency),
-                "buyNowEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyNowState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyNowState.month3EndingBalance(), preferredCurrency),
-                "risk", buyEMIState.riskLevel()
-        ));
 
         LocalDateTime now = LocalDateTime.now();
         int currentMonth = now.getMonthValue();
@@ -473,7 +451,7 @@ public class DashboardController {
             salary = realIncomes.stream().map(Income::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         }
 
-        BigDecimal fixedExpenses = realSubs.stream().map(Subscription::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal fixedExpenses = com.financeapp.service.FinancialIntelligenceService.sumNormalizedMonthlySubscriptions(realSubs);
         BigDecimal minSavingsGoal = salary.multiply(BigDecimal.valueOf(0.20)).setScale(2, RoundingMode.HALF_UP);
 
         DecisionScenarioResult emiEvaluation = com.financeapp.service.DecisionScenarioEvaluator.evaluateEmiOption(
@@ -488,12 +466,60 @@ public class DashboardController {
                 preferredCurrency
         );
 
+        String winningScenario;
+        String recText;
+        LocalizedMessage recMsg;
+        boolean emiViable = emiEvaluation != null && emiEvaluation.feasible();
+        boolean buyNowHealthy = buyNowState.month3EndingBalance().compareTo(BigDecimal.ZERO) >= 0
+                && !"HIGH".equalsIgnoreCase(buyNowState.riskLevel())
+                && buyNowState.startingBalance().compareTo(BigDecimal.ZERO) >= 0;
+
+        if (emiViable && buyEMIState.month3EndingBalance().compareTo(buyNowState.month3EndingBalance()) >= 0
+                && buyEMIState.month3EndingBalance().compareTo(BigDecimal.ZERO) >= 0) {
+            winningScenario = "BUY_VIA_EMI";
+            recText = String.format(
+                    "Recommendation: Buy via EMI (%s/mo) preserves short-term liquidity (%s month-3 balance vs %s Buy Now) with risk level %s.",
+                    formatAmount(emiMonthly, preferredCurrency),
+                    formatAmount(buyEMIState.month3EndingBalance(), preferredCurrency),
+                    formatAmount(buyNowState.month3EndingBalance(), preferredCurrency),
+                    buyEMIState.riskLevel()
+            );
+            recMsg = new LocalizedMessage("sim.rec.emi", Map.of(
+                    "emi", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(emiMonthly, preferredCurrency) : CurrencyConversionService.toMoney(emiMonthly, preferredCurrency),
+                    "emiEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyEMIState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyEMIState.month3EndingBalance(), preferredCurrency),
+                    "buyNowEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyNowState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyNowState.month3EndingBalance(), preferredCurrency),
+                    "risk", buyEMIState.riskLevel()
+            ));
+        } else if (buyNowHealthy && buyNowState.month3EndingBalance().compareTo(buyLaterState.month3EndingBalance()) >= 0) {
+            winningScenario = "BUY_NOW";
+            recText = String.format(
+                    "Recommendation: Buy Now keeps your month-3 balance healthy at %s without taking on recurring EMI commitments.",
+                    formatAmount(buyNowState.month3EndingBalance(), preferredCurrency)
+            );
+            recMsg = new LocalizedMessage("sim.rec.buyNow", Map.of(
+                    "buyNowEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyNowState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyNowState.month3EndingBalance(), preferredCurrency)
+            ));
+        } else {
+            winningScenario = "BUY_IN_N_MONTHS";
+            recText = String.format(
+                    "Recommendation: Delay purchase by %d month(s) to build reserves (%s month-3 balance vs %s Buy Now) and avoid cash-flow strain.",
+                    delayMonths,
+                    formatAmount(buyLaterState.month3EndingBalance(), preferredCurrency),
+                    formatAmount(buyNowState.month3EndingBalance(), preferredCurrency)
+            );
+            recMsg = new LocalizedMessage("sim.rec.wait", Map.of(
+                    "delay", delayMonths,
+                    "waitEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyLaterState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyLaterState.month3EndingBalance(), preferredCurrency),
+                    "buyNowEnd", (currencyConversionService != null) ? currencyConversionService.toMoneyParam(buyNowState.month3EndingBalance(), preferredCurrency) : CurrencyConversionService.toMoney(buyNowState.month3EndingBalance(), preferredCurrency)
+            ));
+        }
+
         MultiScenarioWhatIfResponse.NamedScenarioResult resultA = new MultiScenarioWhatIfResponse.NamedScenarioResult("BUY_NOW", "⚡ Buy Now", buyNowState, buyNowDiff);
         MultiScenarioWhatIfResponse.NamedScenarioResult resultB = new MultiScenarioWhatIfResponse.NamedScenarioResult("BUY_IN_N_MONTHS", "⏳ Buy in " + delayMonths + " Months", buyLaterState, buyLaterDiff);
         MultiScenarioWhatIfResponse.NamedScenarioResult resultC = new MultiScenarioWhatIfResponse.NamedScenarioResult("BUY_VIA_EMI", "💳 Buy via EMI (" + tenure + " mos)", buyEMIState, buyEMIDiff);
 
         MultiScenarioWhatIfResponse response = new MultiScenarioWhatIfResponse(
-                request.getDescription(), amount, delayMonths, tenure, emiMonthly, baselineState, resultA, resultB, resultC, recText, emiEvaluation, recMsg
+                request.getDescription(), amount, delayMonths, tenure, emiMonthly, baselineState, resultA, resultB, resultC, recText, emiEvaluation, recMsg, winningScenario
         );
         if (whatIfSimulationService != null) {
             whatIfSimulationService.setActiveSimulation(username, response);
@@ -610,9 +636,19 @@ public class DashboardController {
             List<Income> incomes,
             List<Subscription> subs
     ) {
+        return compute3MonthCashFlowWithScheduled(expenses, incomes, subs, BigDecimal.ZERO, Map.of());
+    }
+
+    private ThreeMonthCashFlowResponse compute3MonthCashFlowWithScheduled(
+            List<Transaction> expenses,
+            List<Income> incomes,
+            List<Subscription> subs,
+            BigDecimal immediateDeduction,
+            Map<Integer, BigDecimal> futureMonthOutflows
+    ) {
         BigDecimal totalIncome = incomes.stream().map(Income::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalExpenses = expenses.stream().map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal startBalance = totalIncome.subtract(totalExpenses);
+        BigDecimal startBalance = totalIncome.subtract(totalExpenses).subtract(immediateDeduction != null ? immediateDeduction : BigDecimal.ZERO);
 
         LocalDateTime now = LocalDateTime.now();
         int currentMonth = now.getMonthValue();
@@ -622,7 +658,7 @@ public class DashboardController {
                 .filter(i -> i.getCreatedAt() != null && i.getCreatedAt().getMonthValue() == currentMonth && i.getCreatedAt().getYear() == currentYear)
                 .map(Income::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal recurringBills = subs.stream().map(Subscription::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal recurringBills = com.financeapp.service.FinancialIntelligenceService.sumNormalizedMonthlySubscriptions(subs);
 
         YearMonth currentYM = YearMonth.now();
         List<YearMonth> last6Months = new ArrayList<>();
@@ -677,7 +713,8 @@ public class DashboardController {
             }
 
             BigDecimal varExpensesBD = BigDecimal.valueOf(monthVarExpenses).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal totalOutflow = varExpensesBD.add(recurringBills);
+            BigDecimal scheduledOutflow = futureMonthOutflows != null ? futureMonthOutflows.getOrDefault(k, BigDecimal.ZERO) : BigDecimal.ZERO;
+            BigDecimal totalOutflow = varExpensesBD.add(recurringBills).add(scheduledOutflow);
             BigDecimal netFlow = expectedIncome.subtract(totalOutflow);
             BigDecimal endBalance = currentRunningBalance.add(netFlow);
 
@@ -685,7 +722,7 @@ public class DashboardController {
                     monthName,
                     currentRunningBalance.setScale(2, RoundingMode.HALF_UP),
                     expectedIncome.setScale(2, RoundingMode.HALF_UP),
-                    varExpensesBD,
+                    varExpensesBD.add(scheduledOutflow),
                     recurringBills.setScale(2, RoundingMode.HALF_UP),
                     netFlow.setScale(2, RoundingMode.HALF_UP),
                     endBalance.setScale(2, RoundingMode.HALF_UP)
@@ -707,6 +744,15 @@ public class DashboardController {
             List<Income> incomes,
             List<Subscription> subs
     ) {
+        return computeRiskScoreWithRunway(expenses, incomes, subs, null);
+    }
+
+    private RiskScoreResponse computeRiskScoreWithRunway(
+            List<Transaction> expenses,
+            List<Income> incomes,
+            List<Subscription> subs,
+            ThreeMonthCashFlowResponse precomputedRunway
+    ) {
         LocalDateTime now = LocalDateTime.now();
         int currentMonth = now.getMonthValue();
         int currentYear = now.getYear();
@@ -719,7 +765,7 @@ public class DashboardController {
                 .filter(e -> e.getCreatedAt() != null && e.getCreatedAt().getMonthValue() == currentMonth && e.getCreatedAt().getYear() == currentYear)
                 .map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal recurringBillsBD = subs.stream().map(Subscription::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal recurringBillsBD = com.financeapp.service.FinancialIntelligenceService.sumNormalizedMonthlySubscriptions(subs);
 
         List<RiskScoreResponse.RiskFactor> factors = new ArrayList<>();
         int totalRiskScore = 0;
@@ -820,8 +866,19 @@ public class DashboardController {
         LocalizedMessage s4FactorMsg = new LocalizedMessage("risk.factor.runwayDeficit");
         LocalizedMessage s4DescMsg = new LocalizedMessage("risk.runway.healthy");
 
-        if (monthlyExpensesBD.add(recurringBillsBD).compareTo(monthlyIncomeBD) > 0) {
-            s4Score = 10; s4Status = "MODERATE_RISK"; s4Desc = "Current monthly outflow exceeds income.";
+        ThreeMonthCashFlowResponse runway = precomputedRunway != null
+                ? precomputedRunway
+                : compute3MonthCashFlowInternal(expenses, incomes, subs);
+        boolean anyNegativeBalance = runway.projections().stream()
+                .anyMatch(p -> p.endBalance().compareTo(BigDecimal.ZERO) < 0);
+        boolean anyNegativeFlow = runway.projections().stream()
+                .anyMatch(p -> p.netCashFlow().compareTo(BigDecimal.ZERO) < 0);
+
+        if (anyNegativeBalance) {
+            s4Score = 20; s4Status = "HIGH_RISK"; s4Desc = "Projected ending balance turns negative within 3 months.";
+            s4DescMsg = new LocalizedMessage("risk.runway.deficit");
+        } else if (anyNegativeFlow || monthlyExpensesBD.add(recurringBillsBD).compareTo(monthlyIncomeBD) > 0) {
+            s4Score = 10; s4Status = "MODERATE_RISK"; s4Desc = "Current or projected monthly outflow exceeds income.";
             s4DescMsg = new LocalizedMessage("risk.runway.deficit");
         }
         factors.add(new RiskScoreResponse.RiskFactor("3-Month Runway Deficit Risk", s4Score, 20, s4Status, s4Desc, s4FactorMsg, s4DescMsg));

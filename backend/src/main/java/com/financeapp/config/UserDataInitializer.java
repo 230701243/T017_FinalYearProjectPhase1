@@ -50,27 +50,18 @@ public class UserDataInitializer implements CommandLineRunner {
     public void seedAndCategorizeTestUser() {
         String username = "pradeep";
 
-        // 1. Ensure user exists and has valid credentials
-        userRepository.findByUsername(username).ifPresentOrElse(
-                user -> {
-                    if (!passwordEncoder.matches("password123", user.getPassword())) {
-                        user.setPassword(passwordEncoder.encode("password123"));
-                        userRepository.save(user);
-                        logger.info("Updated password hash for user '{}'", username);
-                    }
-                },
-                () -> {
-                    User user = new User(
-                            username,
-                            "789@gmail.com",
-                            passwordEncoder.encode("password123"),
-                            "IN",
-                            "INR"
-                    );
-                    userRepository.save(user);
-                    logger.info("Initialized user '{}'", username);
-                }
-        );
+        // 1. Ensure demo user exists only if absent (never overwrite an existing user's password)
+        if (userRepository.findByUsername(username).isEmpty()) {
+            User user = new User(
+                    username,
+                    "789@gmail.com",
+                    passwordEncoder.encode("password123"),
+                    "IN",
+                    "INR"
+            );
+            userRepository.save(user);
+            logger.info("Initialized user '{}'", username);
+        }
 
         // 2. Ensure income exists
         List<Income> incomes = incomeRepository.findByUsernameOrderByCreatedAtDesc(username);
@@ -100,18 +91,6 @@ public class UserDataInitializer implements CommandLineRunner {
             createTx(BigDecimal.valueOf(59.8802), "friend expenses", "Cash", "Uncategorized", null, "UNASSIGNED", false, LocalDateTime.now(), username);
             createTx(BigDecimal.valueOf(10.7784), "internet", "UPI", "Utilities & Bills", "Keyword: internet", "RULE", false, LocalDateTime.now(), username);
             logger.info("Initialized 12 baseline transactions for '{}'", username);
-        } else {
-            // Update transaction #7 to "investment" if it was "house"
-            for (Transaction t : existing) {
-                if (t.getId() != null && t.getId() == 7L) {
-                    t.setDescription("investment");
-                    t.setCategory("Uncategorized");
-                    t.setMatchedRule(null);
-                    t.setConfidenceSource("UNASSIGNED");
-                    t.setManuallyCategorized(false);
-                    transactionRepository.save(t);
-                }
-            }
         }
 
         // 4. Sanitize any non-standard categories
@@ -120,10 +99,10 @@ public class UserDataInitializer implements CommandLineRunner {
             logger.info("Sanitized {} transactions with non-standard categories for '{}'", sanitized.size(), username);
         }
 
-        // 5. Run retroactive categorization across all users
-        RecategorizeSummary summary = categoryService.recategorizeAllUsersUncategorized();
-        logger.info("Retroactive recategorization across all users: processed={}, matched={}, unmatched={}",
-                summary.totalUncategorizedProcessed(), summary.matchedCount(), summary.unmatchedCount());
+        // 5. Run retroactive categorization for the demo user's uncategorized items only
+        RecategorizeSummary summary = categoryService.recategorizeUncategorized(username);
+        logger.info("Retroactive recategorization for '{}': processed={}, matched={}, unmatched={}",
+                username, summary.totalUncategorizedProcessed(), summary.matchedCount(), summary.unmatchedCount());
     }
 
     private void createTx(BigDecimal amount, String desc, String method, String cat, String rule, String src, boolean manual, LocalDateTime date, String username) {
@@ -132,6 +111,9 @@ public class UserDataInitializer implements CommandLineRunner {
         t.setMatchedRule(rule);
         t.setConfidenceSource(src);
         t.setManuallyCategorized(manual);
+        if (date != null) {
+            t.setCreatedAt(date);
+        }
         transactionRepository.save(t);
     }
 }

@@ -24,6 +24,9 @@ public class SavingsGoal {
     @Column(name = "target_date")
     private java.time.LocalDate targetDate;
 
+    @Column(nullable = false, length = 20)
+    private String priority = "MEDIUM"; // HIGH, MEDIUM, LOW
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -103,5 +106,13 @@ public class SavingsGoal {
 
     public void setUsername(String username) {
         this.username = username;
+    }
+
+    public String getPriority() {
+        return priority != null ? priority : "MEDIUM";
+    }
+
+    public void setPriority(String priority) {
+        this.priority = (priority != null && !priority.isBlank()) ? priority.trim().toUpperCase() : "MEDIUM";
     }
 }

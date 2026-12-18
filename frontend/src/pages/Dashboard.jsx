@@ -26,7 +26,13 @@ import {
   User,
   AlertTriangle,
   AlertCircle,
-  Sparkles
+  Sparkles,
+  Cpu,
+  Brain,
+  FlaskConical,
+  Upload,
+  Trash2,
+  Check
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTranslation } from 'react-i18next'
@@ -47,7 +53,11 @@ import RecommendationPanel from '../components/RecommendationPanel'
 import AiAssistantView from '../components/AiAssistantView'
 import AccountSettingsModal from '../components/AccountSettingsModal'
 import EditTransactionModal from '../components/EditTransactionModal'
-import { formatCurrency, getCategoryDisplayName } from '../utils/currency'
+import IntelligenceCenterPanel from '../components/IntelligenceCenterPanel'
+import DigitalTwinPanel from '../components/DigitalTwinPanel'
+import DocumentImportModal from '../components/DocumentImportModal'
+import ResearchEvalPanel from '../components/ResearchEvalPanel'
+import { formatCurrency, formatDate as formatLocaleDate, getCategoryDisplayName, syncExchangeRates } from '../utils/currency'
 
 const CURRENCY_FLAG_MAP = {
   USD: '🇺🇸',
@@ -92,8 +102,11 @@ const NAV_GROUPS = [
       { id: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard'    },
       { id: 'transactions', icon: Receipt,         label: 'Transactions' },
       { id: 'analytics',    icon: TrendingUp,      label: 'Analytics'    },
+      { id: 'intelligence', icon: Brain,           label: 'Intelligence' },
+      { id: 'digital-twin', icon: Cpu,             label: 'Digital Twin' },
       { id: 'assistant',    icon: Sparkles,        label: 'AI Assistant' },
       { id: 'budget',       icon: Target,          label: 'Budget & Goals'},
+      { id: 'research',     icon: FlaskConical,    label: 'ML & Rules'   },
     ]
   },
   {
@@ -139,6 +152,8 @@ function Dashboard({ initialNav = 'dashboard' }) {
   const [isSubsModal,        setIsSubsModal]        = useState(false)
   const [isGoalsModal,       setIsGoalsModal]       = useState(false)
   const [isSettingsModal,    setIsSettingsModal]    = useState(false)
+  const [isImportModal,      setIsImportModal]      = useState(false)
+  const [fetchError,         setFetchError]         = useState('')
   const [downloadingReport,  setDownloadingReport]  = useState(false)
   const [activeTab,          setActiveTab]          = useState('expenses')
   const [loadingTx,          setLoadingTx]          = useState(true)
@@ -162,6 +177,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
 
   const fetchData = () => {
     setLoadingTx(true)
+    setFetchError('')
     Promise.all([
       api.get('/expenses'),
       api.get('/incomes'),
@@ -186,6 +202,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
       })
       .catch(err => {
         console.error('Failed to fetch transaction data', err)
+        setFetchError(err.response?.data?.message || 'Unable to sync latest financial data from backend.')
       })
       .finally(() => {
         setLoadingTx(false)
@@ -203,6 +220,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
       .then(res => {
         if (Array.isArray(res.data) && res.data.length > 0) {
           setCurrenciesList(res.data)
+          syncExchangeRates(res.data)
         }
       })
       .catch(() => {})
@@ -412,6 +430,27 @@ function Dashboard({ initialNav = 'dashboard' }) {
     }
   }
 
+  const handleConfirmCategory = async (id, type) => {
+    try {
+      const endpoint = type === 'income' ? `/incomes/${id}/confirm-category` : `/expenses/${id}/confirm-category`
+      await api.post(endpoint)
+      fetchData()
+    } catch (err) {
+      setFetchError(err.response?.data?.message || 'Failed to confirm category.')
+    }
+  }
+
+  const handleDeleteRecord = async (id, type) => {
+    if (!window.confirm(`Delete this ${type}?`)) return
+    try {
+      const endpoint = type === 'income' ? `/incomes/${id}` : `/expenses/${id}`
+      await api.delete(endpoint)
+      fetchData()
+    } catch (err) {
+      setFetchError(err.response?.data?.message || `Failed to delete ${type}.`)
+    }
+  }
+
   const handleRetroactiveCategorize = async () => {
     try {
       const res = await api.post('/expenses/recategorize-uncategorized')
@@ -439,17 +478,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
 
   const hasTransactions = expenses.length > 0 || incomes.length > 0
 
-  const formatDate = (isoString) => {
-    if (!isoString) return 'N/A'
-    const d = new Date(isoString)
-    return d.toLocaleString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  }
+  const formatDate = (isoString) => formatLocaleDate(isoString, i18n.language)
 
   return (
     <div className="dashboard-layout">
@@ -474,6 +503,9 @@ function Dashboard({ initialNav = 'dashboard' }) {
                 const itemLabel = item.id === 'dashboard' ? t('nav.dashboard') :
                                   item.id === 'transactions' ? t('nav.transactions') :
                                   item.id === 'analytics' ? t('nav.analytics') :
+                                  item.id === 'intelligence' ? 'Intelligence & SHAP' :
+                                  item.id === 'digital-twin' ? 'Digital Twin' :
+                                  item.id === 'research' ? 'ML & Rules Lab' :
                                   item.id === 'assistant' ? t('nav.assistant') :
                                   item.id === 'budget' ? t('nav.budget') : t('nav.settings')
                 return (
@@ -487,7 +519,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
                       setActiveNav(item.id)
                       if (item.id === 'assistant') {
                         navigate('/ai-assistant')
-                      } else if (item.id === 'dashboard') {
+                      } else if (location.pathname !== '/dashboard') {
                         navigate('/dashboard')
                       }
                     }}
@@ -546,6 +578,9 @@ function Dashboard({ initialNav = 'dashboard' }) {
               {activeNav === 'dashboard' && t('nav.dashboard')}
               {activeNav === 'transactions' && t('transactions.ledgerTitle')}
               {activeNav === 'analytics' && t('analytics.title')}
+              {activeNav === 'intelligence' && 'Financial Intelligence & SHAP'}
+              {activeNav === 'digital-twin' && 'Financial Digital Twin & Simulator'}
+              {activeNav === 'research' && 'ML Categorization Rules & Benchmarks'}
               {activeNav === 'assistant' && t('nav.assistant')}
               {activeNav === 'budget' && t('nav.budget')}
               {activeNav === 'settings' && t('settings.title')}
@@ -655,12 +690,41 @@ function Dashboard({ initialNav = 'dashboard' }) {
                         <span className="dropdown-item-subtitle">{t('topbar.subscriptionsSubtitle')}</span>
                       </div>
                     </button>
+
+                    <button
+                      id="import-document-btn"
+                      className="more-dropdown-item"
+                      onClick={() => {
+                        setShowMoreMenu(false)
+                        setIsImportModal(true)
+                      }}
+                    >
+                      <div className="icon-tile icon-tile-neutral" style={{ width: '28px', height: '28px', minWidth: '28px', minHeight: '28px' }}>
+                        <Upload size={16} strokeWidth={2} />
+                      </div>
+                      <div className="dropdown-item-text">
+                        <span className="dropdown-item-title">Import Statement / Receipt</span>
+                        <span className="dropdown-item-subtitle">CSV, PDF, or Receipt OCR with preview</span>
+                      </div>
+                    </button>
                   </div>
                 </>
               )}
             </div>
           </div>
         </div>
+
+        {fetchError && (
+          <div className="alert alert-error" style={{ justifyContent: 'space-between', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={16} />
+              <span>{fetchError}</span>
+            </div>
+            <button type="button" className="btn-secondary" onClick={fetchData} style={{ padding: '4px 10px', fontSize: '12px' }}>
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Success Confirmation Notification */}
         {successNotification && (
@@ -969,7 +1033,14 @@ function Dashboard({ initialNav = 'dashboard' }) {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => setIsImportModal(true)}
+                    style={{ padding: '6px 12px', fontSize: '12px' }}
+                  >
+                    <Upload size={13} /> Import CSV / Receipt
+                  </button>
                   {activeTab === 'expenses' && (
                     <button
                       className="btn-secondary"
@@ -1098,6 +1169,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
                             <td>
                               <span className="badge-confidence">
                                 {tx.confidenceSource || 'UNASSIGNED'}
+                                {tx.predictionConfidence != null ? ` (${Math.round(tx.predictionConfidence * 100)}%)` : ''}
                               </span>
                             </td>
                             <td className="td-amount" style={{ color: 'var(--color-negative)', fontWeight: '700', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
@@ -1111,15 +1183,34 @@ function Dashboard({ initialNav = 'dashboard' }) {
                             <td className="tx-timestamp">
                               {formatDate(tx.createdAt)}
                             </td>
-                            <td style={{ textAlign: 'center' }}>
+                            <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                              {tx.needsConfirmation && tx.category !== 'Uncategorized' && (
+                                <button
+                                  className="btn-icon-action"
+                                  onClick={() => handleConfirmCategory(tx.id, 'expense')}
+                                  title="Confirm predicted category"
+                                  style={{ color: 'var(--color-positive)', marginRight: '4px' }}
+                                >
+                                  <Check size={14} strokeWidth={2.5} />
+                                </button>
+                              )}
                               <button
                                 id={`edit-expense-${tx.id}-btn`}
                                 className="btn-icon-action"
                                 onClick={() => handleOpenEditModal(tx, 'expense')}
                                 title="Edit expense"
                                 aria-label="Edit expense"
+                                style={{ marginRight: '4px' }}
                               >
                                 <Edit2 size={14} strokeWidth={2} />
+                              </button>
+                              <button
+                                className="btn-icon-action"
+                                onClick={() => handleDeleteRecord(tx.id, 'expense')}
+                                title="Delete expense"
+                                style={{ color: 'var(--color-negative)' }}
+                              >
+                                <Trash2 size={14} strokeWidth={2} />
                               </button>
                             </td>
                           </tr>
@@ -1170,6 +1261,7 @@ function Dashboard({ initialNav = 'dashboard' }) {
                             <td>
                               <span className="badge-confidence">
                                 {inc.confidenceSource || 'UNASSIGNED'}
+                                {inc.predictionConfidence != null ? ` (${Math.round(inc.predictionConfidence * 100)}%)` : ''}
                               </span>
                             </td>
                             <td className="td-amount" style={{ color: 'var(--color-positive)', fontWeight: '700', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
@@ -1183,15 +1275,34 @@ function Dashboard({ initialNav = 'dashboard' }) {
                             <td className="tx-timestamp">
                               {formatDate(inc.createdAt)}
                             </td>
-                            <td style={{ textAlign: 'center' }}>
+                            <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                              {inc.needsConfirmation && inc.category !== 'Uncategorized' && (
+                                <button
+                                  className="btn-icon-action"
+                                  onClick={() => handleConfirmCategory(inc.id, 'income')}
+                                  title="Confirm predicted category"
+                                  style={{ color: 'var(--color-positive)', marginRight: '4px' }}
+                                >
+                                  <Check size={14} strokeWidth={2.5} />
+                                </button>
+                              )}
                               <button
                                 id={`edit-income-${inc.id}-btn`}
                                 className="btn-icon-action"
                                 onClick={() => handleOpenEditModal(inc, 'income')}
                                 title="Edit income"
                                 aria-label="Edit income"
+                                style={{ marginRight: '4px' }}
                               >
                                 <Edit2 size={14} strokeWidth={2} />
+                              </button>
+                              <button
+                                className="btn-icon-action"
+                                onClick={() => handleDeleteRecord(inc.id, 'income')}
+                                title="Delete income"
+                                style={{ color: 'var(--color-negative)' }}
+                              >
+                                <Trash2 size={14} strokeWidth={2} />
                               </button>
                             </td>
                           </tr>
@@ -1544,6 +1655,21 @@ function Dashboard({ initialNav = 'dashboard' }) {
           <AiAssistantView />
         )}
 
+        {/* ── VIEW 7: FINANCIAL INTELLIGENCE & SHAP ── */}
+        {activeNav === 'intelligence' && (
+          <IntelligenceCenterPanel onDataChanged={fetchData} />
+        )}
+
+        {/* ── VIEW 8: PERSONAL FINANCIAL DIGITAL TWIN & COUNTERFACTUALS ── */}
+        {activeNav === 'digital-twin' && (
+          <DigitalTwinPanel goals={goalsData} />
+        )}
+
+        {/* ── VIEW 9: ML RULES, MERCHANT MEMORY & RESEARCH BENCHMARKS ── */}
+        {activeNav === 'research' && (
+          <ResearchEvalPanel />
+        )}
+
         {/* Modals */}
         <AddExpenseModal
           isOpen={isExpenseModal}
@@ -1584,6 +1710,12 @@ function Dashboard({ initialNav = 'dashboard' }) {
           type={editingType}
           onClose={handleCloseEditModal}
           onSaved={handleTransactionSaved}
+        />
+
+        <DocumentImportModal
+          isOpen={isImportModal}
+          onClose={() => setIsImportModal(false)}
+          onImported={fetchData}
         />
       </main>
     </div>

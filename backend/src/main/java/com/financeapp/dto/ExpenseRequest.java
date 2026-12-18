@@ -20,6 +20,11 @@ public class ExpenseRequest {
     @Pattern(regexp = "UPI|Cash|Credit", message = "Payment method must be UPI, Cash, or Credit")
     private String paymentMethod;
 
+    // Optional fields for Module 1 (manual category selection, merchant name, custom date)
+    private String category;
+    private String merchantName;
+    private String transactionDate;
+
     public ExpenseRequest() {}
 
     public ExpenseRequest(BigDecimal amount, String description, String paymentMethod) {
@@ -50,5 +55,29 @@ public class ExpenseRequest {
 
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
+    public String getMerchantName() {
+        return merchantName;
+    }
+
+    public void setMerchantName(String merchantName) {
+        this.merchantName = merchantName;
+    }
+
+    public String getTransactionDate() {
+        return transactionDate;
+    }
+
+    public void setTransactionDate(String transactionDate) {
+        this.transactionDate = transactionDate;
     }
 }

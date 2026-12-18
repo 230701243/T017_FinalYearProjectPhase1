@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -40,12 +42,44 @@ public class ExpenseController {
         transaction.setDescription(request.getDescription());
         transaction.setPaymentMethod(request.getPaymentMethod());
         transaction.setUsername(authentication.getName());
+        if (request.getMerchantName() != null && !request.getMerchantName().isBlank()) {
+            transaction.setMerchantName(request.getMerchantName().trim());
+        }
+        LocalDateTime txDate = parseTransactionDate(request.getTransactionDate());
+        if (txDate != null) {
+            transaction.setCreatedAt(txDate);
+        }
 
-        // Run Categorization Pipeline (Rule-based -> ML Fallback)
-        CategorizationResult result = categoryService.categorize(request.getDescription(), authentication.getName());
+        // Run 5-Tier Personalized Categorization Pipeline
+        CategorizationResult result = categoryService.categorizeTransaction(
+                request.getDescription(),
+                request.getMerchantName(),
+                request.getAmount(),
+                txDate,
+                request.getCategory(),
+                "EXPENSE",
+                authentication.getName()
+        );
         transaction.setCategory(result.category());
         transaction.setMatchedRule(result.matchedRule());
         transaction.setConfidenceSource(result.confidenceSource());
+        transaction.setPredictionConfidence(result.confidence());
+        transaction.setNeedsConfirmation(result.needsConfirmation());
+        transaction.setMlModelUsed(result.mlModelUsed());
+        if (transaction.getMerchantName() == null && result.merchantName() != null) {
+            transaction.setMerchantName(result.merchantName());
+        }
+
+        if ("USER".equalsIgnoreCase(result.confidenceSource())) {
+            transaction.setManuallyCategorized(true);
+            categoryService.learnFromCorrection(
+                    authentication.getName(),
+                    request.getDescription(),
+                    transaction.getMerchantName(),
+                    result.category(),
+                    "EXPENSE"
+            );
+        }
 
         Transaction saved = transactionRepository.save(transaction);
         return ResponseEntity.ok(saved);
@@ -90,13 +124,25 @@ public class ExpenseController {
         transaction.setCategory(newCat);
         transaction.setMatchedRule("USER");
         transaction.setConfidenceSource("USER");
+        transaction.setPredictionConfidence(1.0);
+        transaction.setNeedsConfirmation(false);
         transaction.setManuallyCategorized(true);
 
+        if (request.getMerchantName() != null && !request.getMerchantName().isBlank()) {
+            transaction.setMerchantName(request.getMerchantName().trim());
+        }
         if (request.getPaymentMethod() != null && !request.getPaymentMethod().isBlank()) {
             transaction.setPaymentMethod(request.getPaymentMethod().trim());
         }
 
         Transaction saved = transactionRepository.save(transaction);
+        categoryService.learnFromCorrection(
+                authentication.getName(),
+                saved.getDescription(),
+                saved.getMerchantName(),
+                newCat,
+                "EXPENSE"
+        );
         return ResponseEntity.ok(saved);
     }
 
@@ -107,25 +153,88 @@ public class ExpenseController {
             Authentication authentication
     ) {
         Transaction transaction = transactionRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Transaction not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
 
         if (!transaction.getUsername().equals(authentication.getName())) {
             return ResponseEntity.status(403).build();
         }
 
-        // Validate that requested category is a valid standard category
-        if (!CategoryService.isStandardCategory(request.getCategory())) {
+        // Validate that requested category is a valid expense category
+        if (!CategoryService.isStandardExpenseCategory(request.getCategory())) {
             throw new IllegalArgumentException("Invalid category '" + request.getCategory()
-                    + "'. Category must be one of the standard categories: " + CategoryService.STANDARD_CATEGORIES);
+                    + "'. Category must be one of the standard expense categories: " + CategoryService.EXPENSE_CATEGORIES);
         }
 
-        transaction.setCategory(CategoryService.normalizeCategory(request.getCategory()));
+        String normalizedCat = CategoryService.normalizeCategory(request.getCategory());
+        transaction.setCategory(normalizedCat);
         transaction.setMatchedRule("USER");
         transaction.setConfidenceSource("USER");
+        transaction.setPredictionConfidence(1.0);
+        transaction.setNeedsConfirmation(false);
         transaction.setManuallyCategorized(true);
 
         Transaction updated = transactionRepository.save(transaction);
+        categoryService.learnFromCorrection(
+                authentication.getName(),
+                updated.getDescription(),
+                updated.getMerchantName(),
+                normalizedCat,
+                "EXPENSE"
+        );
         return ResponseEntity.ok(updated);
+    }
+
+    @PostMapping("/{id}/confirm-category")
+    public ResponseEntity<?> confirmCategory(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        Transaction transaction = transactionRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
+
+        if (!transaction.getUsername().equals(authentication.getName())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Forbidden: You can only confirm your own transactions."));
+        }
+
+        if (!CategoryService.isStandardExpenseCategory(transaction.getCategory())
+                || "Uncategorized".equalsIgnoreCase(transaction.getCategory())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Cannot confirm Uncategorized transaction. Please assign a category."));
+        }
+
+        transaction.setNeedsConfirmation(false);
+        transaction.setManuallyCategorized(true);
+        transaction.setPredictionConfidence(1.0);
+        transaction.setConfidenceSource("USER");
+        transaction.setMatchedRule("USER_CONFIRMED");
+
+        Transaction updated = transactionRepository.save(transaction);
+        categoryService.learnFromCorrection(
+                authentication.getName(),
+                updated.getDescription(),
+                updated.getMerchantName(),
+                updated.getCategory(),
+                "EXPENSE"
+        );
+        return ResponseEntity.ok(updated);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteExpense(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        Transaction transaction = transactionRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
+
+        if (!transaction.getUsername().equals(authentication.getName())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Forbidden: You can only delete your own transactions."));
+        }
+
+        transactionRepository.delete(transaction);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/recategorize-uncategorized")
@@ -135,9 +244,23 @@ public class ExpenseController {
     }
 
     @PostMapping("/recategorize-all-uncategorized")
-    public ResponseEntity<RecategorizeSummary> recategorizeAllUncategorized() {
-        RecategorizeSummary summary = categoryService.recategorizeAllUsersUncategorized();
+    public ResponseEntity<RecategorizeSummary> recategorizeAllUncategorized(Authentication authentication) {
+        // Scoped strictly to authenticated user to enforce tenant isolation
+        RecategorizeSummary summary = categoryService.recategorizeUncategorized(authentication.getName());
         return ResponseEntity.ok(summary);
+    }
+
+    private LocalDateTime parseTransactionDate(String rawDate) {
+        if (rawDate == null || rawDate.isBlank()) return null;
+        try {
+            return LocalDateTime.parse(rawDate.trim());
+        } catch (Exception ignored) {
+            try {
+                return LocalDate.parse(rawDate.trim()).atTime(12, 0);
+            } catch (Exception ignored2) {
+                return null;
+            }
+        }
     }
 
     @PostMapping("/cleanup-non-standard-categories")

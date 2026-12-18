@@ -187,4 +187,27 @@ public class CurrencyConversionService {
     public String formatUsdForUser(BigDecimal usdAmount, String username) {
         return convertUsdForUser(usdAmount, username).formatted();
     }
+
+    /**
+     * Converts an amount in sourceCurrency into standard USD (8 decimal places).
+     */
+    public BigDecimal convertToUsd(BigDecimal amount, String sourceCurrency) {
+        if (amount == null) return BigDecimal.ZERO;
+        String code = (sourceCurrency != null && !sourceCurrency.isBlank()) ? sourceCurrency.trim().toUpperCase() : "USD";
+        if ("USD".equals(code)) return amount.setScale(8, RoundingMode.HALF_UP);
+
+        BigDecimal rate = BigDecimal.ONE;
+        if (currencyConfigRepository != null) {
+            var configOpt = currencyConfigRepository.findByCurrencyCodeIgnoreCase(code);
+            if (configOpt.isPresent() && configOpt.get().getExchangeRateToUsd() != null) {
+                rate = configOpt.get().getExchangeRateToUsd();
+            } else {
+                rate = getFallback(code).rate();
+            }
+        } else {
+            rate = getFallback(code).rate();
+        }
+        if (rate.compareTo(BigDecimal.ZERO) <= 0) rate = BigDecimal.ONE;
+        return amount.divide(rate, 8, RoundingMode.HALF_UP);
+    }
 }

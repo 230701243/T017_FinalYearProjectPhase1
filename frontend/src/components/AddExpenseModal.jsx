@@ -13,6 +13,8 @@ function AddExpenseModal({ isOpen, onClose, onExpenseAdded }) {
 
   const [amount,        setAmount]        = useState('')
   const [description,   setDescription]   = useState('')
+  const [merchantName,  setMerchantName]  = useState('')
+  const [category,      setCategory]      = useState('AUTO')
   const [paymentMethod, setPaymentMethod] = useState('UPI')
   const [error,         setError]         = useState('')
   const [fieldErrors,   setFieldErrors]   = useState({})
@@ -56,12 +58,16 @@ function AddExpenseModal({ isOpen, onClose, onExpenseAdded }) {
         amount: usdAmount,
         description: description.trim(),
         paymentMethod,
+        merchantName: merchantName.trim() || null,
+        category: category === 'AUTO' ? null : category,
       }
       const res = await api.post('/expenses', payload)
-      
+
       // Reset form & notify parent
       setAmount('')
       setDescription('')
+      setMerchantName('')
+      setCategory('AUTO')
       setPaymentMethod('UPI')
       setFieldErrors({})
       onExpenseAdded(res.data)
@@ -146,7 +152,42 @@ function AddExpenseModal({ isOpen, onClose, onExpenseAdded }) {
             )}
           </div>
 
-          {/* Field 3: Payment Method */}
+          {/* Field 3: Merchant (optional) & Category (AI Auto or Manual) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div className="form-group">
+              <label className="field-label" htmlFor="expense-merchant">Merchant (optional)</label>
+              <input
+                id="expense-merchant"
+                type="text"
+                value={merchantName}
+                onChange={(e) => setMerchantName(e.target.value)}
+                placeholder="e.g. Swiggy, Amazon"
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="field-label" htmlFor="expense-category">Category</label>
+              <select
+                id="expense-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="form-select"
+              >
+                <option value="AUTO">Auto (AI Pipeline)</option>
+                <option value="Food & Dining">Food &amp; Dining</option>
+                <option value="Utilities & Bills">Utilities &amp; Bills</option>
+                <option value="Shopping & Tech">Shopping &amp; Tech</option>
+                <option value="Transportation">Transportation</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Subscriptions">Subscriptions</option>
+                <option value="Healthcare">Healthcare</option>
+                <option value="Insurance">Insurance</option>
+                <option value="Investments">Investments</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Field 4: Payment Method */}
           <div className="form-group">
             <label className="field-label" htmlFor="expense-payment">{t('modals.paymentMethod')}</label>
             <select

@@ -19,6 +19,7 @@ public class UpdateTransactionRequest {
 
     private String paymentMethod;
     private String source;
+    private String merchantName;
     private Boolean amountModified;
 
     public UpdateTransactionRequest() {}
@@ -75,5 +76,13 @@ public class UpdateTransactionRequest {
 
     public void setAmountModified(Boolean amountModified) {
         this.amountModified = amountModified;
+    }
+
+    public String getMerchantName() {
+        return merchantName;
+    }
+
+    public void setMerchantName(String merchantName) {
+        this.merchantName = merchantName;
     }
 }

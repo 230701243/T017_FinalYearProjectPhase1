@@ -23,6 +23,20 @@ export const STATIC_RATES = {
   CHF: { symbol: 'CHF', rate: 0.90, name: 'Swiss Franc' },
 }
 
+export function syncExchangeRates(currenciesList) {
+  if (!Array.isArray(currenciesList)) return
+  for (const c of currenciesList) {
+    if (c?.currencyCode && c?.exchangeRateToUsd > 0) {
+      const code = c.currencyCode.toUpperCase()
+      STATIC_RATES[code] = {
+        symbol: c.currencySymbol || STATIC_RATES[code]?.symbol || '$',
+        rate: Number(c.exchangeRateToUsd),
+        name: c.currencyName || STATIC_RATES[code]?.name || code,
+      }
+    }
+  }
+}
+
 /**
  * Returns the currency symbol for a currency code.
  */

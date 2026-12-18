@@ -95,6 +95,90 @@ public class LlmService {
                 hasApiKey);
     }
 
+    public boolean isApiKeyConfigured() {
+        return apiKey != null && !apiKey.trim().isEmpty()
+                && !apiKey.equalsIgnoreCase("your_llm_api_key_here")
+                && !apiKey.startsWith("your_");
+    }
+
+    /**
+     * Multimodal vision helper for receipt OCR when a Gemini/OpenAI-compatible API key is configured.
+     * Returns null when offline or unconfigured so callers can cleanly fall back without fabricating data.
+     */
+    public String generateVisionExtraction(String prompt, byte[] imageBytes, String mimeType) {
+        if (!isApiKeyConfigured() || imageBytes == null || imageBytes.length == 0) {
+            return null;
+        }
+        String effectiveModel = (model != null && !model.trim().isEmpty()) ? model.trim() : "gemini-3.6-flash";
+        String effectiveUrl = (apiUrl != null && !apiUrl.trim().isEmpty()) ? apiUrl.trim() : "https://generativelanguage.googleapis.com/v1beta/models";
+        String trimmedKey = apiKey.trim();
+        String base64 = java.util.Base64.getEncoder().encodeToString(imageBytes);
+
+        try {
+            if (trimmedKey.startsWith("nvapi-") && !effectiveUrl.contains("integrate.api.nvidia.com")) {
+                effectiveUrl = "https://integrate.api.nvidia.com/v1/chat/completions";
+            }
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+
+            boolean isGemini = effectiveUrl.contains("generativelanguage.googleapis.com") || effectiveUrl.contains("generateContent");
+            String requestUrl = effectiveUrl;
+            Object requestBody;
+
+            if (isGemini) {
+                if (!requestUrl.contains(":generateContent")) {
+                    requestUrl = requestUrl.replaceAll("/+$", "") + "/" + effectiveModel + ":generateContent";
+                }
+                headers.set("x-goog-api-key", trimmedKey);
+                requestBody = Map.of(
+                        "contents", List.of(Map.of(
+                                "role", "user",
+                                "parts", List.of(
+                                        Map.of("text", prompt),
+                                        Map.of("inline_data", Map.of("mime_type", mimeType, "data", base64))
+                                )
+                        )),
+                        "generationConfig", Map.of("temperature", 0.1, "maxOutputTokens", 1024)
+                );
+            } else {
+                headers.setBearerAuth(trimmedKey);
+                requestBody = Map.of(
+                        "model", effectiveModel,
+                        "messages", List.of(Map.of(
+                                "role", "user",
+                                "content", List.of(
+                                        Map.of("type", "text", "text", prompt),
+                                        Map.of("type", "image_url", "image_url", Map.of("url", "data:" + mimeType + ";base64," + base64))
+                                )
+                        )),
+                        "temperature", 0.1,
+                        "max_tokens", 1024
+                );
+            }
+
+            ResponseEntity<String> response = restTemplate.postForEntity(requestUrl, new HttpEntity<>(requestBody, headers), String.class);
+            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+                return null;
+            }
+            JsonNode root = objectMapper.readTree(response.getBody());
+            if (isGemini) {
+                JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
+                if (parts.isArray()) {
+                    for (JsonNode p : parts) {
+                        if (!p.path("thought").asBoolean(false) && p.hasNonNull("text")) {
+                            return p.path("text").asText();
+                        }
+                    }
+                }
+            } else {
+                return root.path("choices").path(0).path("message").path("content").asText(null);
+            }
+        } catch (Exception ex) {
+            log.warn("Vision extraction failed: {}", ex.getMessage());
+        }
+        return null;
+    }
+
     /**
      * Calls the AI completion endpoint with a system prompt and JSON payload.
      * Guaranteed never to throw or crash; returns structured fallback text on any error, timeout, or missing key.

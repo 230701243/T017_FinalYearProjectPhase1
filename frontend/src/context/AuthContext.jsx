@@ -42,7 +42,9 @@ export function AuthProvider({ children }) {
               email: res.data.email,
               country: res.data.country || 'US',
               preferredCurrency: res.data.preferredCurrency || 'USD',
-              preferredLanguage: res.data.preferredLanguage || 'en'
+              preferredLanguage: res.data.preferredLanguage || 'en',
+              hasHealthInsurance: Boolean(res.data.hasHealthInsurance),
+              hasLifeInsurance: Boolean(res.data.hasLifeInsurance)
             }
             setUser(serverUser)
             localStorage.setItem('finance_user', JSON.stringify(serverUser))

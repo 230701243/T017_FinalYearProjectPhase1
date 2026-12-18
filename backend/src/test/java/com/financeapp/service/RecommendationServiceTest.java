@@ -218,7 +218,7 @@ public class RecommendationServiceTest {
         assertEquals("Insurance", insuranceRec.category());
         assertTrue(insuranceRec.detail().contains("No insurance premium found in your recorded transactions"));
         assertFalse(insuranceRec.detail().toLowerCase().contains("you have no insurance"));
-        assertEquals("https://pmjay.gov.in", insuranceRec.officialUrl());
+        assertEquals("https://nha.gov.in/PM-JAY", insuranceRec.officialUrl());
     }
 
     @Test
@@ -360,7 +360,7 @@ public class RecommendationServiceTest {
                 .filter(r -> "Health Insurance Coverage Gap".equals(r.title()))
                 .findFirst().orElseThrow();
         assertNotNull(inrIns.officialUrl(), "INR should have official scheme URL");
-        assertTrue(inrIns.officialUrl().contains("pmjay.gov.in"));
+        assertTrue(inrIns.officialUrl().contains("nha.gov.in/PM-JAY"));
 
         // USD response
         FinancialRecommendationResponse usdResp = recommendationService.evaluateRecommendations(
